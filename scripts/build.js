@@ -1,72 +1,50 @@
-// Makes dist/Undertow-darwin-arm64/Undertow.app. Run it with: npm run build
+// Makes Undertow. Everything happens on this computer.
+//   npm run build     dist/Undertow-darwin-arm64/Undertow.app
+//   npm run release   the same, and dist/Undertow-<version>.dmg to give to others
+// Without an Apple Developer account the app is signed for this Mac. To have it
+// signed and checked by Apple, follow docs/RELEASE.md.
 
 import { execFileSync } from 'node:child_process'
-import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { packager } from '@electron/packager'
+import { appleSettings, checkComputer, findIdentity, Stop } from './checks.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const show = file => path.relative(root, file)
 
-const LEAVE_OUT = [
-  /^\/(test|scripts|stubs|assets|dist)(\/|$)/,
-  /^\/\.(?!$)/, // .git, .gitignore, .npmrc
-  /^\/package-lock\.json$/,
-  /\/prebuilds(\/|$)/,
-  /\.node$/,
-  /\.(md|markdown)$/i
-]
-
-const [folder] = await packager({
-  dir: root,
-  out: path.join(root, 'dist'),
-  overwrite: true,
-  name: 'Undertow',
-  platform: 'darwin',
-  arch: 'arm64',
-  icon: path.join(root, 'assets', 'icon.icns'),
-  appBundleId: 'in.dharun.undertow',
-  appCategoryType: 'public.app-category.utilities',
-  asar: true,
-  derefSymlinks: true,
-  ignore: LEAVE_OUT,
-  protocols: [{ name: 'Magnet link', schemes: ['magnet'] }],
-  extendHelperInfo: { LSFileQuarantineEnabled: true }, // The engine runs in a helper.
-  extendInfo: {
-    LSMinimumSystemVersion: '13.0',
-    // macOS checks downloaded files before opening them.
-    LSFileQuarantineEnabled: true,
-    NSFileProviderDomainUsageDescription: 'Undertow copies a finished download into your OneDrive when you ask it to.',
-    NSLocalNetworkUsageDescription: 'Undertow looks for people on your network who have the same torrent, and asks your router to let others connect to you.',
-    CFBundleDocumentTypes: [{
-      CFBundleTypeName: 'Torrent file',
-      CFBundleTypeRole: 'Viewer',
-      // "Alternate" means Undertow is offered, but doesn't take over from another app.
-      LSHandlerRank: 'Alternate',
-      LSItemContentTypes: ['org.bittorrent.torrent']
-    }],
-    UTImportedTypeDeclarations: [{
-      UTTypeIdentifier: 'org.bittorrent.torrent',
-      UTTypeDescription: 'Torrent file',
-      UTTypeConformsTo: ['public.data'],
-      UTTypeTagSpecification: {
-        'public.filename-extension': ['torrent'],
-        'public.mime-type': ['application/x-bittorrent']
-      }
-    }]
+async function build () {
+  const mac = process.platform === 'darwin'
+  const image = process.argv.includes('--dmg')
+  const settings = appleSettings(process.env)
+  checkComputer(root, settings)
+  if (image && !mac) throw new Stop('A disk image can only be made on a Mac. Use: npm run build')
+  const ready = settings && {
+    profile: settings.profile,
+    hash: findIdentity(execFileSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' }), settings.identity)
   }
-})
 
-const bundle = path.join(folder, 'Undertow.app')
-await fs.access(bundle)
-
-if (process.platform === 'darwin') {
-  // Finder and iCloud can add notes to files that make signing fail.
-  execFileSync('xattr', ['-cr', bundle], { stdio: 'inherit' })
-  execFileSync('codesign', ['--force', '--deep', '--sign', '-', bundle], { stdio: 'inherit' })
-  execFileSync('codesign', ['--verify', '--deep', '--strict', bundle], { stdio: 'inherit' })
-  console.log('Signed for this Mac.')
-} else {
-  console.log('Not signed: signing only works on a Mac. This copy won’t open on Apple Silicon until it is signed.')
+  // Loaded only now, because these need the right Node.js and npm install.
+  const { pack } = await import('./pack.js')
+  const app = await pack(root)
+  if (mac) {
+    const { signHere, signForEveryone, makeImage } = await import('./sign.js')
+    if (ready) await signForEveryone(app, ready, root)
+    else signHere(app)
+    console.log(ready ? 'Signed, and checked by Apple.' : 'Signed for this Mac.')
+    if (image) {
+      const file = await makeImage(app, path.join(root, 'dist'), ready)
+      console.log(`Made ${show(file)}, with its checksum next to it.`)
+      if (!ready) console.log('Apple has not checked it, so other Macs will block it at first. README.md says how to open it.')
+    }
+  } else {
+    console.log('Not signed: signing only works on a Mac. This copy won’t open on Apple Silicon until it is signed.')
+  }
+  console.log(`Made ${show(app.bundle)}, version ${app.version} (${app.build}).`)
 }
-console.log(`Made ${path.relative(root, bundle)}`)
+
+try {
+  await build()
+} catch (err) {
+  console.error(`\nUndertow wasn’t made. ${err instanceof Stop ? err.message : err.stack}`)
+  process.exitCode = 1
+}

@@ -2,48 +2,60 @@
 
 A calm torrent downloader for Mac. It opens magnet links and .torrent files, lets you choose files before anything downloads, and can pause, resume, queue and limit speed. It is for legal torrents, such as Linux images and open data. It has no torrent search, no catalogue and no ads.
 
-## What you need
+## Install it
 
-- A Mac with Apple Silicon (M1 or newer) and macOS 13 or newer.
-- Node.js 22.12 or newer, from [nodejs.org](https://nodejs.org). To check what you have, open the Terminal app and type `node --version`.
+You need a Mac with Apple Silicon (M1 or newer), macOS 13 or newer, and about 3 GB of free space. You don't need an Apple Developer account.
 
-## Get it running
+**If someone gave you a file ending in `.dmg`:** open it and drag Undertow onto the Applications folder next to it. Then read "macOS won't open it" below, in case it is blocked the first time.
 
-In Terminal, one line at a time:
+**To make it yourself:**
+
+1. Install Node.js from [nodejs.org](https://nodejs.org). Choose the version marked LTS. Undertow needs 22.12 or newer.
+2. Open the Terminal app and run `xcode-select --install`. Press Install in the window that opens and wait for it to finish. If it says the tools are already installed, carry on.
+3. Run these, one line at a time:
 
 ```
 git clone https://github.com/DharunPranaav1510/freetorrent.git
 cd freetorrent
-npm install
-npm start
-```
-
-`npm install` fetches the parts Undertow is made from. `npm start` opens the app. The first start also downloads Electron, so it takes a little longer.
-
-Use `npm install`, not `npm audit fix --force`. The second one replaces parts with versions that don't work.
-
-## Make a real app
-
-```
+npm ci
 npm run build
 open dist/Undertow-darwin-arm64
 ```
 
-This makes `Undertow.app`. Drag it to your Applications folder. Do this before pressing "Open them with Undertow" in Settings, because browsers need the built app, not the one from `npm start`.
+4. Drag Undertow from the window that opens to your Applications folder, and open it from there.
 
-A copy you build on your own Mac should open normally. Undertow isn't registered with Apple, so a copy **downloaded from the internet** is blocked the first time. To allow it, open System Settings, Privacy & Security, scroll down and press "Open Anyway".
+Everything is made on your own Mac. `npm ci` gets the parts Undertow is made from, and `npm run build` puts them together. The first time also downloads Electron, so it takes a little longer.
 
 ## Get a newer version
 
-Quit Undertow first (⌘Q). Your list and downloads are kept.
+Quit Undertow first (⌘Q). Your list, settings and downloads are kept.
 
 ```
 cd freetorrent
 git pull
-npm install
+npm ci
 npm run build
 open dist/Undertow-darwin-arm64
 ```
+
+Drag the new one to Applications and press Replace. macOS may ask again about things you allowed before, such as OneDrive. Undertow doesn't look for newer versions by itself.
+
+## If something goes wrong
+
+- **macOS won't open it.** This happens with a copy that was downloaded from the internet and that Apple hasn't checked. Only go on if you trust where it came from. Try to open it once, then open System Settings, Privacy & Security, scroll down and press "Open Anyway". Apple explains it on [this page](https://support.apple.com/en-us/102445).
+- **"Undertow wasn't made."** The words after it say what is missing and what to do.
+- **`command not found: npm`.** Install Node.js, then open a new Terminal window.
+- **`No such file or directory` after `cd freetorrent`.** The folder is where you ran `git clone`. In a new Terminal window that is normally your home folder.
+- **`npm audit` shows problems.** Don't run `npm audit fix --force`. It replaces parts with versions that don't work.
+- **Links in the browser don't open Undertow.** Open the copy in Applications, go to Settings and press "Open them with Undertow".
+
+## Remove it
+
+1. Quit Undertow (⌘Q) and move it from Applications to the Trash.
+2. To remove its list, settings and log too, open Finder, press ⇧⌘G, paste `~/Library/Application Support/Undertow` and move that folder to the Trash.
+3. If you made it yourself, the `freetorrent` folder can go too.
+
+Your downloads stay in the folder you chose.
 
 ## When it sends to others
 
@@ -69,6 +81,12 @@ Press the cloud button on a finished torrent, or right-click it and choose "Uplo
 - Your download stays where it is, and nothing already in OneDrive is replaced. On the Mac's own disk the copy normally takes no extra space.
 - This uses whatever network you are on. The "at home" rule is only for sending to other people in a torrent.
 
+## Privacy
+
+Undertow has no account and no ads, and sends nothing about you to its makers. Your list and settings stay on your Mac.
+
+Torrents do need other computers. The trackers named in a torrent, the public network that finds people without a tracker, and the people you exchange pieces with can all **see your IP address** and which torrent it is. Undertow doesn't hide that. It also looks for people on your own network. It asks your router to let others connect to you, and you can switch that off in Settings.
+
 ## The anonymous log
 
 Undertow asks once whether it may keep a log of how your downloads go. Nothing is written before you say yes, and you can change your mind in Settings, where you can also see, export or delete the log.
@@ -90,13 +108,11 @@ Every line is one moment of one download. The first column says which: `start`, 
 | Return, Delete | Open the selected torrent, or remove it |
 | ⌘, | Settings |
 
-## Run the tests
+## Work on it
 
-```
-npm test
-```
+`npm start` opens Undertow without making an app. Browsers can only open links with the built app.
 
-This takes about a minute. The tests send real torrents from one part of your computer to another, and use nothing on the internet.
+`npm test` runs the tests. This takes about a minute. The tests send real torrents from one part of your computer to another, and use nothing on the internet.
 
 ## What each file does
 
@@ -110,7 +126,9 @@ This takes about a minute. The tests send real torrents from one part of your co
 | `src/onedrive.js` | Copies finished downloads to OneDrive |
 | `src/preload.cjs` | The only bridge between the window and the app |
 | `src/ui/` | What you see. `theme.css` and `kit.js` hold the look and parts every window shares, `format.js` turns numbers into words |
-| `scripts/build.js` | Makes `Undertow.app` |
+| `scripts/build.js` | Makes `Undertow.app`, and with `npm run release` a `.dmg` too. The files next to it do the steps |
+| `build/` | What macOS lets the signed app do |
+| `docs/RELEASE.md` | How to give Undertow to other people |
 | `stubs/` | Small stand-ins for two packages that need compiled code |
 | `test/` | The tests |
 | `DESIGN.md` | Colours, lettering and the thinking behind the look |
@@ -119,8 +137,11 @@ Undertow keeps its list in `~/Library/Application Support/Undertow`. If the list
 
 ## Known limits
 
-- **Other people in a torrent can see your IP address.** That is how torrents work.
 - It connects over TCP only, with no uTP or WebRTC peers.
 - v2-only torrents don't open. Hybrid ones do.
 - `npm audit` reports a problem in the `ip` package. Only a tracker server uses the affected code, and the app never runs one.
 - It is always light, even if your Mac is in dark mode.
+
+## Other people's work
+
+Undertow is made with Electron, WebTorrent and many smaller packages. Their licences are inside the app: right-click Undertow in Applications, choose Show Package Contents, and open Contents, Resources, licences.
