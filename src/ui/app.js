@@ -484,6 +484,7 @@ function renderFilters () {
   $('slider').style.transform = `translateX(${el.offsetLeft}px)`
 
   const running = state.list.some(row => !['paused', 'done', 'error'].includes(row.status))
+  $('all').hidden = !running && !state.list.some(row => row.status === 'paused')
   const words = running ? 'Pause all' : 'Resume all'
   if ($('all').textContent !== words) {
     const first = !$('all').textContent
@@ -860,6 +861,27 @@ function settingsDialog () {
       }
     })
     const homeRow = h('div', { class: 'setting' }, h('div', {}, 'Home Wi-Fi', homeNote), setHome)
+    const logNote = h('small')
+    const logButtons = h('div', { class: 'buttons' },
+      button('See', { 'aria-label': 'See the log', onclick: () => logAction('showLog') }),
+      button('Export', { 'aria-label': 'Export the log', onclick: () => logAction('exportLog') }),
+      button('Delete', { class: 'danger', 'aria-label': 'Delete the log', onclick: () => logAction('clearLog') }))
+    const lookAtLog = async () => {
+      const { lines, bytes } = await ask('logInfo').catch(() => ({ lines: 0 }))
+      logButtons.hidden = !lines
+      setText(logNote, lines ? `${lines} ${lines === 1 ? 'line' : 'lines'}, ${size(bytes)}, on this Mac only` : 'Empty')
+    }
+    const logAction = async command => {
+      try {
+        await ask(command)
+        problem.replaceChildren()
+      } catch (err) {
+        problem.replaceChildren(notice(err.message))
+      }
+      lookAtLog()
+    }
+    lookAtLog()
+
     settingsChanged = () => {
       const { settings, atHome, online } = state
       homeRow.hidden = !settings.careful
@@ -887,6 +909,9 @@ function settingsDialog () {
         h('div', { class: 'group' },
           line('Keep the Mac awake while downloading', toggle('awake')),
           h('div', { class: 'setting' }, h('div', {}, 'Magnet links', magnetNote), magnets)),
+        h('div', { class: 'group' },
+          line('Keep an anonymous log', toggle('log'), { note: 'Speeds, times and seeders. Never names, links or addresses' }),
+          h('div', { class: 'setting' }, h('div', {}, 'Download log', logNote), logButtons)),
         problem),
       h('div', { class: 'dialog-foot' }, h('span', { class: 'push' }), button('Done', { class: 'main', autofocus: true, onclick: () => close() }))
     ]
@@ -919,6 +944,7 @@ async function workThrough () {
 async function handle (item) {
   try {
     if (item.command === 'settings') return await settingsDialog()
+    if (item.command === 'consent') return await consentDialog()
     let preview
     if (item.command === 'add') {
       const answer = await addDialog()
@@ -937,6 +963,28 @@ async function handle (item) {
     }
     await alertBox('Couldn’t add that torrent', err.message)
   }
+}
+
+/** Asks once whether to keep the log. Closing the question means no. */
+async function consentDialog () {
+  if (state.settings.log !== null) return
+  const yes = await showDialog('consent', close => [
+    h('div', { class: 'dialog-body' },
+      h('h2', {}, 'Keep an anonymous log of your downloads?'),
+      h('p', { class: 'sub' }, 'It shows how downloads perform, so Undertow can be made better.'),
+      h('dl', { class: 'terms' },
+        h('dt', {}, 'It keeps'),
+        h('dd', {}, 'Speeds, times, rounded sizes, number of files, seeders and leechers, errors, and the versions of Undertow and macOS.'),
+        h('dt', {}, 'It never keeps'),
+        h('dd', {}, 'Names of files or torrents, links, trackers, folders, or anyone’s address.'),
+        h('dt', {}, 'Where it goes'),
+        h('dd', {}, 'It stays on this Mac. Nothing is sent anywhere.')),
+      h('p', { class: 'sub' }, 'You can change this, or see and delete the log, in Settings.')),
+    h('div', { class: 'dialog-foot' }, h('span', { class: 'push' }),
+      button('Don’t keep a log', { onclick: () => close(false) }),
+      button('Keep a log', { onclick: () => close(true) }))
+  ])
+  await ask('setSettings', { log: yes === true })
 }
 
 /** Asking for a dialog that is already waiting or open does nothing. */
@@ -1051,6 +1099,7 @@ window.undertow.listen(message => {
     if (justAdded && rows.has(justAdded)) justAdded = null
     else if (justAdded && state.list.some(row => row.id === justAdded)) reveal(justAdded)
     settingsChanged()
+    if (first && state.settings.log === null) add({ command: 'consent' }) // After anything already waiting.
     if (first) workThrough()
   } else if (message.type === 'add') {
     add(...message.items)

@@ -59,6 +59,16 @@ macOS keeps the name of your Wi-Fi private, so Undertow recognises your router i
 
 Downloading always sends small messages, such as asking for the next piece. Some downloads can be slower away from home, because people prefer those who send something back.
 
+## The anonymous log
+
+Undertow asks once whether it may keep a log of how your downloads go. Nothing is written before you say yes, and you can change your mind in Settings, where you can also see, export or delete the log.
+
+- **It keeps:** speeds, times (the start only to the hour), rounded sizes, number of files, seeders and leechers, errors, and the versions of Undertow and macOS.
+- **It never keeps:** names of files or torrents, links, trackers, folders, or anyone's address.
+- **Where it goes:** nowhere. It is a table on your Mac, at `~/Library/Application Support/Undertow/download-log.csv`, and opens in Numbers or Excel. It never grows past 5 MB.
+
+Every line is one moment of one download. The first column says which: `start`, `sample` (every 30 seconds), `status`, `finish`, `error` or `remove`. The `download` column is a random number, so you can tell downloads apart without knowing what they were.
+
 ## Shortcuts
 
 | Keys | What they do |
@@ -85,6 +95,7 @@ This takes about a minute. The tests send real torrents from one part of your co
 | `src/engine.js` | All the torrent work |
 | `src/engine-host.js` | Runs the engine separately, so the window never freezes |
 | `src/main.js` | Window, menus, Dock, notifications, Finder, browser links, Trash |
+| `src/download-log.js` | The anonymous log |
 | `src/network.js` | Recognises your home Wi-Fi |
 | `src/preload.cjs` | The only bridge between the window and the app |
 | `src/ui/` | What you see. `format.js` turns numbers into words |

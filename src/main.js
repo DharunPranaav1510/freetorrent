@@ -24,6 +24,12 @@ const waiting = [] // Links and files that arrived before the page was ready.
 const notes = new Set() // Keeps notifications alive until they are clicked.
 const allowedDirs = new Set() // Folders the person has picked themselves.
 
+/** For the anonymous log: which versions, and nothing about whose Mac it is. */
+function about () {
+  const system = process.getSystemVersion().split('.').slice(0, 2).join('.')
+  return { app: app.getVersion(), system: `${process.platform === 'darwin' ? 'macOS' : process.platform} ${system} ${process.arch}` }
+}
+
 class AppError extends Error {
   constructor (message, code) {
     super(message)
@@ -51,7 +57,7 @@ const engine = {
     this.child = child
     child.on('message', message => this.heard(message))
     child.once('exit', code => this.stopped(code))
-    child.postMessage({ type: 'begin', home: app.getPath('userData'), defaultDir: app.getPath('downloads') })
+    child.postMessage({ type: 'begin', home: app.getPath('userData'), defaultDir: app.getPath('downloads'), about: about() })
   },
 
   heard (message) {
@@ -290,6 +296,28 @@ const commands = {
     if (!home) throw new AppError('Undertow can’t tell which Wi-Fi this is. Connect to your home Wi-Fi and try again.')
     return engine.call('setSettings', { home })
   },
+  async logInfo () {
+    const { lines, bytes } = await engine.call('logInfo')
+    return { lines, bytes }
+  },
+  async showLog () {
+    const { file } = await engine.call('logInfo')
+    if (!file) throw new AppError('There is nothing in the log yet.')
+    const problem = await shell.openPath(file)
+    if (problem) shell.showItemInFolder(file)
+  },
+  async exportLog () {
+    const { file } = await engine.call('logInfo')
+    if (!file) throw new AppError('There is nothing in the log yet.')
+    const result = await dialog.showSaveDialog(window, {
+      defaultPath: path.join(app.getPath('desktop'), 'Undertow log.csv'),
+      filters: [{ name: 'Table', extensions: ['csv'] }]
+    })
+    if (result.canceled) return false
+    await fs.copyFile(file, result.filePath)
+    return true
+  },
+  clearLog () { return engine.call('clearLog') },
   async openFile (id, index) {
     check(isId(id) && Number.isInteger(index))
     const problem = await shell.openPath(await engine.call('locate', id, index))

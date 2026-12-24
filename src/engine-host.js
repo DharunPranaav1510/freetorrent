@@ -6,7 +6,7 @@ import { Engine, removeEmptyDirs } from './engine.js'
 const port = process.parentPort
 const COMMANDS = new Set([
   'preview', 'previewReady', 'cancelPreview', 'checkDir', 'confirm', 'pause', 'resume',
-  'pauseAll', 'resumeAll', 'select', 'remove', 'setSettings', 'locate', 'link', 'setPlace', 'close'
+  'pauseAll', 'resumeAll', 'select', 'remove', 'setSettings', 'locate', 'link', 'setPlace', 'logInfo', 'clearLog', 'close'
 ])
 
 let engine = null
@@ -32,8 +32,8 @@ function soon () {
   timer ??= setTimeout(send, Math.max(0, 60 - (Date.now() - lastSent)))
 }
 
-async function begin ({ home, defaultDir }) {
-  const starting = new Engine({ home, defaultDir })
+async function begin ({ home, defaultDir, about }) {
+  const starting = new Engine({ home, defaultDir, about })
   starting.on('change', soon)
   starting.on('done', info => port.postMessage({ type: 'done', info }))
   starting.on('log', line => port.postMessage({ type: 'log', line }))

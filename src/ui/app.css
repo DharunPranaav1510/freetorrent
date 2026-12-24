@@ -347,6 +347,13 @@ dialog.settings { width: min(500px, calc(100vw - 40px)); }
   background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23b84a00' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 4.5 2.5-2.5 2.5 2.5M3.5 7.5 6 10l2.5-2.5'/%3E%3C/svg%3E") right 9px center / 12px no-repeat;
 }
 
+.buttons { display: flex; gap: 6px; }
+
+/* Asking about the log. Both answers look the same, so neither is pushed. */
+.terms { margin: 14px 0; padding: 4px 14px 12px; border-radius: var(--r-list); background: var(--mist); }
+.terms dt { margin-top: 8px; font-weight: 600; }
+.terms dd { margin: 0; color: var(--soft); }
+
 /* Right-click menu ------------------------------------------------------- */
 
 .menu { position: fixed; z-index: 30; min-width: 190px; padding: 5px; border-radius: var(--r-list); background: var(--white); box-shadow: var(--float); transform-origin: top left; }

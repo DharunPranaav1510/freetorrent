@@ -12,6 +12,7 @@ import path from 'node:path'
 import WebTorrent from 'webtorrent'
 import parseTorrent from 'parse-torrent'
 import FSChunkStore from 'fs-chunk-store'
+import { DownloadLog, reviveTrace } from './download-log.js'
 
 const CELLS = 96
 const SAVE_EVERY = 30_000
@@ -63,7 +64,7 @@ export function plainCode (err) {
 // Settings
 
 export function defaultSettings (defaultDir) {
-  return { dir: defaultDir, downLimit: 0, upLimit: 0, maxActive: 4, ratio: 1, router: true, awake: true, careful: true, home: null }
+  return { dir: defaultDir, downLimit: 0, upLimit: 0, maxActive: 4, ratio: 1, router: true, awake: true, careful: true, home: null, log: null }
 }
 
 /** Returns a complete, safe set of settings, whatever it is given. */
@@ -86,7 +87,9 @@ export function cleanSettings (input, defaultDir) {
     awake: typeof from.awake === 'boolean' ? from.awake : safe.awake,
     // Send to other people only on the home network and plugged in.
     careful: typeof from.careful === 'boolean' ? from.careful : safe.careful,
-    home: typeof from.home === 'string' && /^[\w.:-]{1,64}$/.test(from.home) ? from.home : safe.home
+    home: typeof from.home === 'string' && /^[\w.:-]{1,64}$/.test(from.home) ? from.home : safe.home,
+    // Whether they agreed to the anonymous log. Null means they haven't been asked.
+    log: typeof from.log === 'boolean' ? from.log : safe.log
   }
 }
 
@@ -407,7 +410,7 @@ function measure (rec, torrent) {
 // ---------------------------------------------------------------------------
 
 export class Engine extends EventEmitter {
-  constructor ({ home, defaultDir, client = {} }) {
+  constructor ({ home, defaultDir, client = {}, about }) {
     super()
     this.home = home
     this.defaultDir = defaultDir
@@ -418,6 +421,7 @@ export class Engine extends EventEmitter {
     this.records = [] // Oldest first.
     this.previews = new Map()
     this.stateFile = path.join(home, 'state.json')
+    this.downloadLog = new DownloadLog(path.join(home, 'download-log.csv'), about)
     this.client = null
     this.closing = false
     this.saving = null
@@ -431,8 +435,11 @@ export class Engine extends EventEmitter {
     await fs.mkdir(path.join(this.home, 'torrents'), { recursive: true })
     await fs.mkdir(path.join(this.home, 'parts'), { recursive: true })
     await this._load()
+    this.downloadLog.allow(this.settings.log === true)
+    this.logTimer = setInterval(() => this._note(), 1000)
+    this.logTimer.unref()
     this._connect()
-    this.saveTimer = setInterval(() => this.save(), SAVE_EVERY)
+    this.saveTimer = setInterval(() => { this.save(); this.downloadLog.flush() }, SAVE_EVERY)
     this.saveTimer.unref()
     await Promise.all(this.records.map(rec => this._checkGone(rec)))
     this._schedule()
@@ -444,6 +451,8 @@ export class Engine extends EventEmitter {
     if (this.closing) return
     this.closing = true
     clearInterval(this.saveTimer)
+    clearInterval(this.logTimer)
+    await this.downloadLog.flush()
     clearTimeout(this.reconnectTimer)
     this.cancelPreview()
     await Promise.all(this.records.map(rec => this._reconcile(rec)))
@@ -585,7 +594,7 @@ export class Engine extends EventEmitter {
     let preview = this.previews.get(key)
     if (!preview || (meta && !preview.meta) || preview.failed) {
       preview?.stop.abort()
-      preview = { key, source, bytes, meta, peers: new Set(), stop: new AbortController() }
+      preview = { key, source, bytes, meta, fromLink: !meta, peers: new Set(), stop: new AbortController() }
       preview.ready = meta ? Promise.resolve() : this._fetchPreview(preview)
       preview.ready.catch(() => { preview.failed = true })
       this.previews.set(key, preview)
@@ -698,6 +707,7 @@ export class Engine extends EventEmitter {
     rec.rt.peers = preview.peers
     preview.stop.abort()
     this.records.push(rec)
+    rec.trace = this.downloadLog.begin(preview.fromLink ? 'magnet' : 'file')
     this._schedule()
     await this._changed()
     return { id: rec.id }
@@ -871,6 +881,27 @@ export class Engine extends EventEmitter {
       if (!this._held()) piece.call(wire, index, offset, buffer)
       else if (wire.hasFast) wire.reject(index, offset, buffer.length)
     }
+  }
+
+  /** Once a second, if they agreed: how every download is doing. */
+  _note () {
+    if (!this.downloadLog.on) return
+    const rows = new Map(this.snapshot().list.map(row => [row.id, row]))
+    for (const rec of this.records) {
+      const row = rows.get(rec.id)
+      if (!row) continue
+      if (!rec.trace && !rec.finished) rec.trace = this.downloadLog.begin('file', row.have)
+      if (rec.trace) this.downloadLog.look(rec.trace, row, { files: rec.files?.filter(f => !f.pad).length, pieceLength: rec.pieceLength, error: rec.error })
+    }
+  }
+
+  logInfo () { return this.downloadLog.info() }
+
+  /** Deletes the log. Downloads still going get new random numbers. */
+  async clearLog () {
+    await this.downloadLog.clear()
+    for (const rec of this.records) rec.trace = null
+    await this._changed()
   }
 
   _shared (rec) {
@@ -1229,6 +1260,7 @@ export class Engine extends EventEmitter {
    *  folders they were in, for the app to move to the Trash if asked. */
   async remove (id) {
     const rec = this._get(id)
+    if (rec.trace) this.downloadLog.removed(rec.trace, this.snapshot().list.find(row => row.id === id))
     rec.removed = true
     this._schedule()
     await this._reconcile(rec)
@@ -1261,6 +1293,8 @@ export class Engine extends EventEmitter {
     this.client?.throttleDownload(limit(this.settings.downLimit))
     this.client?.throttleUpload(limit(this.settings.upLimit))
     this._applyHold()
+    this.downloadLog.allow(this.settings.log === true)
+    if (!this.downloadLog.on) this.records.forEach(rec => { rec.trace = null })
     this._schedule()
     await this._changed()
     return this.settings
@@ -1415,6 +1449,7 @@ function newRecord (source, dir, reuse) {
     uploaded: 0,
     bits: null,
     stamp: null,
+    trace: null, // What the anonymous log remembers, if there is one.
     rt: newRuntime()
   }
 }
@@ -1468,6 +1503,7 @@ function reviveRecord (saved, defaultDir) {
     if (typeof saved.bits === 'string') rec.bits = Buffer.from(saved.bits, 'base64')
     if (rec.bits?.length !== Math.ceil(rec.pieceCount / 8)) rec.bits = null
     if (Array.isArray(saved.stamp)) rec.stamp = saved.stamp
+    rec.trace = reviveTrace(saved.trace)
   } else {
     rec.finished = false
     rec.placed = false

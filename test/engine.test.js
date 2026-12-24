@@ -631,6 +631,48 @@ test('16c. nothing is sent during a download either, away from home', async () =
   assert.equal(one.engine.records[0].uploaded, sent)
 })
 
+test('16d. the log needs consent, and gives nothing away', async () => {
+  const names = { 'Secret Holiday/IMG_4471.bin': randomBytes(900 * KB), 'diary.txt': randomBytes(3 * KB) }
+  const torrent = await makeTorrent('Private Album', names)
+  const sender = await send(torrent, { uploadLimit: 300 * KB })
+  const { engine, home, dir } = await fresh()
+  const file = path.join(home, 'download-log.csv')
+  const id = await add(engine, torrent, { magnet: true })
+  await sleep(1500)
+  assert.equal((await engine.logInfo()).lines, 0)
+  assert.ok(!await exists(file), 'nothing is kept without a yes')
+  assert.equal(engine.records[0].trace, null)
+
+  await engine.setSettings({ log: true })
+  await isFinished(engine, id)
+  await sleep(1200)
+  await engine.logInfo()
+  const text = await fs.readFile(file, 'utf8')
+  const [head, ...rows] = text.trim().split('\n').map(line => line.split(','))
+  assert.ok(rows.every(cells => cells.length === head.length))
+  const at = (cells, name) => cells[head.indexOf(name)]
+  const events = rows.map(cells => cells[0])
+  for (const event of ['open', 'start', 'finish']) assert.equal(events.filter(e => e === event).length, 1, event)
+  const finish = rows.find(cells => cells[0] === 'finish')
+  assert.ok(Number(at(finish, 'average_kbs')) > 100 && Number(at(finish, 'fastest_kbs')) > 100, finish.join())
+  assert.equal(at(finish, 'size_mb'), '0.9')
+  assert.equal(at(rows.find(cells => at(cells, 'status') === 'downloading'), 'seeders'), '1')
+
+  // Look for anything that could say which torrent, whose Mac, or who else.
+  const port = new URL(announce).port
+  const clues = [...Object.keys(names), 'Secret', 'Holiday', 'IMG', 'diary', 'Private', 'Album', id, id.slice(0, 8), announce, '127.0.0', port, home, dir, os.userInfo().username, os.hostname(), '903000', '903100', engine.client.peerId, sender.client.peerId]
+  for (const clue of clues) assert.ok(!text.toLowerCase().includes(String(clue).toLowerCase()), `the log has ${clue}`)
+
+  // Turned off, it stops at once. Deleting removes it.
+  await engine.setSettings({ log: false })
+  const before = (await engine.logInfo()).lines
+  await engine.pause(id)
+  await sleep(1200)
+  assert.equal((await engine.logInfo()).lines, before)
+  await engine.clearLog()
+  assert.ok(!await exists(file))
+})
+
 test('17. removing lists only its own files', async () => {
   const torrent = await makeTorrent('Mine', { 'a.bin': randomBytes(30 * KB), 'in/b.bin': randomBytes(30 * KB), 'in/deep/c.bin': randomBytes(30 * KB) })
   await send(torrent)
@@ -730,7 +772,7 @@ test('19b. a missing folder is never created again', async () => {
 test('20. settings stay in range', () => {
   const clean = input => cleanSettings(input, '/Users/me/Downloads')
   const safe = clean({})
-  assert.deepEqual(safe, { dir: '/Users/me/Downloads', downLimit: 0, upLimit: 0, maxActive: 4, ratio: 1, router: true, awake: true, careful: true, home: null })
+  assert.deepEqual(safe, { dir: '/Users/me/Downloads', downLimit: 0, upLimit: 0, maxActive: 4, ratio: 1, router: true, awake: true, careful: true, home: null, log: null })
   for (const junk of [null, 'x', 7, { maxActive: NaN, ratio: 'lots', downLimit: null, dir: 'relative/path', router: 'yes' }]) assert.deepEqual(clean(junk), safe)
   assert.equal(clean({ maxActive: 0 }).maxActive, 1)
   assert.equal(clean({ maxActive: 999 }).maxActive, 20)
