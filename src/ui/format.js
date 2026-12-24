@@ -66,8 +66,9 @@ export function status (row) {
       return `Downloading${from && ` from ${from}`}${left && `, ${left}`}`
     }
     case 'sharing': {
-      const to = people(row.swarm)
-      const who = to ? `Sharing with ${to}` : 'Ready to share'
+      // Seeders have it all already, so they take nothing from us.
+      const to = row.swarm?.leechers
+      const who = to ? `Sharing with ${many(to, 'leecher')}` : 'Ready to share'
       return `${who}, sent back ${size(row.uploaded)}${row.goal ? ` of ${size(row.goal)}` : ''}`
     }
     case 'paused': return 'Paused'

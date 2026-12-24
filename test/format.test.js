@@ -47,7 +47,7 @@ test('20. every status has its own words', () => {
   const say = (name, extra) => status({ ...row, status: name, ...extra })
   assert.equal(say('downloading'), 'Downloading from 2 seeders and 1 leecher, 12 min left')
   assert.equal(say('downloading', { swarm: { seeders: 1, leechers: 0 }, left: null }), 'Downloading from 1 seeder')
-  assert.equal(say('sharing'), 'Sharing with 2 seeders and 1 leecher, sent back 340 MB of 821 MB')
+  assert.equal(say('sharing'), 'Sharing with 1 leecher, sent back 340 MB of 821 MB')
   assert.equal(say('sharing', { swarm: null, goal: null }), 'Ready to share, sent back 340 MB')
   assert.equal(say('error'), 'Oh no.')
   const all = ['finding', 'checking', 'queued', 'looking', 'downloading', 'sharing', 'paused', 'done', 'error'].map(name => say(name))
