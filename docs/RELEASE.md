@@ -86,9 +86,9 @@ It should say `accepted` and `source=Notarized Developer ID`.
 
 If Apple refuses the app, run `xcrun notarytool history --keychain-profile undertow` to find its number, and `xcrun notarytool log NUMBER --keychain-profile undertow` to read why.
 
-## If your membership ends
+## When the certificate expires
 
-Copies you already gave out keep working. You need a membership and a working certificate to sign new versions.
+Copies signed before that can still be downloaded, installed and opened. ([Apple's page](https://developer.apple.com/support/certificates/)) To sign new versions you need a current membership and a new certificate.
 
 ## What the finished app does differently
 
