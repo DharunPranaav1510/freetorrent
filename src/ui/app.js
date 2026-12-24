@@ -1,7 +1,7 @@
 // Everything in the window. Names from torrents only ever reach the page as
 // text, never as HTML.
 
-import { barLevel, connected, FILTERS, matches, percent, progress, ratio, sending, shortPath, size, speed, status } from './format.js'
+import { barLevel, connected, count, FILTERS, matches, percent, progress, ratio, sending, shortPath, size, source, speed, status } from './format.js'
 import { alertBox, BADGE, button, dialogOpen, h, icon, notice, play, pop, setText, showDialog, showMenu, toast, unfold } from './kit.js'
 
 const $ = id => document.getElementById(id)
@@ -26,11 +26,14 @@ async function ask (command, ...args) {
 // ---------------------------------------------------------------------------
 // Building the page
 
-function speedLabel (direction, pixels) {
+function speedLabel (direction) {
   const text = h('span')
-  const el = h('span', { class: `speed ${direction}`, hidden: true }, icon(direction, pixels, 2.2), text)
+  const el = h('span', { class: `speed ${direction}`, hidden: true, role: 'img' }, icon(direction, 12), text)
+  let shown = ''
   el.show = bytes => {
     const words = speed(bytes)
+    if (words === shown) return
+    shown = words
     el.hidden = !words
     setText(text, words)
     el.setAttribute('aria-label', `${direction === 'down' ? 'Downloading' : 'Uploading'} at ${words}`)
@@ -158,6 +161,13 @@ const copyLink = id => ask('copyLink', id).then(() => toast('link', 'Magnet link
 
 const copying = new Map() // Copies to OneDrive under way: from 0 to 1.
 
+/** What the cloud button and the menu do right now. */
+function cloudAction (row) {
+  if (copying.has(row.id)) return { icon: 'stop', label: 'Stop copying to OneDrive' }
+  if (row.cloud) return { icon: 'clouded', label: 'Upload to OneDrive again' }
+  return { icon: 'cloud', label: 'Upload to OneDrive' }
+}
+
 async function toOneDrive (row, account) {
   if (copying.has(row.id)) return act('cancelUpload', row.id)
   try {
@@ -176,7 +186,7 @@ function makeRow (id) {
   const view = { id, row: null, details: null }
   const mark = h('span', { class: 'mark', 'aria-hidden': 'true' })
   const label = h('span', { class: 'cut' })
-  const name = h('button', { type: 'button', class: 'name', onclick: () => toggle(id) }, icon('arrow', 12, 1.9), label)
+  const name = h('button', { type: 'button', class: 'name', onclick: () => toggle(id) }, icon('arrow', 12), label)
   const tool = (glyph, onclick, kind = '') => h('button', { type: 'button', class: `tool ${kind}`, onclick }, ...(glyph ? [icon(glyph)] : []))
   const main = tool(null, () => act(mainAction(view.row).command, id))
   const cloud = tool('cloud', () => toOneDrive(view.row))
@@ -184,19 +194,21 @@ function makeRow (id) {
   const remove = tool('remove', () => removeDialog(view.row), 'remove')
   const fill = h('i')
   const bar = h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, fill)
-  const words = h('span', { class: 'cut' })
+  const words = h('span')
+  const more = h('span', { class: 'more' })
   const amount = h('span')
-  const down = speedLabel('down', 11)
-  const up = speedLabel('up', 11)
+  const down = speedLabel('down')
+  const up = speedLabel('up')
   const el = h('li', { class: 'row', 'data-id': id, oncontextmenu: event => rowMenu(event, view.row) },
     mark,
     h('div', {},
       h('div', { class: 'head' }, name, h('div', { class: 'tools' }, main, cloud, show, remove)),
       bar,
-      h('div', { class: 'foot' }, words, h('span', { class: 'numbers' }, amount, down, up))
+      h('div', { class: 'foot' }, h('span', { class: 'cut' }, words, more), h('span', { class: 'numbers' }, amount, down, up))
     )
   )
 
+  let shownLevel = null
   view.el = el
   view.focus = () => name.focus()
   view.update = row => {
@@ -204,7 +216,7 @@ function makeRow (id) {
     view.row = row
     if (before?.status !== row.status) {
       el.dataset.status = row.status
-      mark.replaceChildren(icon(MARKS[row.status], 16, 1.9))
+      mark.replaceChildren(icon(MARKS[row.status]))
       if (before && MARKS[before.status] !== MARKS[row.status]) pop(mark.firstChild)
       bar.hidden = row.status === 'done'
     }
@@ -223,13 +235,14 @@ function makeRow (id) {
       bar.setAttribute('aria-label', `${row.status === 'sharing' ? 'Sent back' : 'Progress'}: ${row.name}`)
     }
     const part = copying.get(id)
-    const cloudTip = part !== undefined ? 'Stop copying to OneDrive' : row.cloud ? 'Copied to OneDrive. Copy again' : 'Upload to OneDrive'
-    cloud.hidden = !row.finished || row.status === 'error'
-    if (cloud.title !== cloudTip) {
-      cloud.replaceChildren(icon(part !== undefined ? 'remove' : row.cloud ? 'clouded' : 'cloud'))
+    const upload = cloudAction(row)
+    const noCloud = !row.finished || row.status === 'error'
+    if (cloud.hidden !== noCloud) cloud.hidden = noCloud
+    if (cloud.title !== upload.label) {
+      cloud.replaceChildren(icon(upload.icon))
       if (cloud.title) pop(cloud.firstChild)
-      cloud.title = cloudTip
-      cloud.setAttribute('aria-label', `${cloudTip}: ${row.name}`)
+      cloud.title = upload.label
+      cloud.setAttribute('aria-label', `${upload.label}: ${row.name}`)
       cloud.classList.toggle('good', part === undefined && row.cloud)
     }
     const level = barLevel(row)
@@ -238,16 +251,20 @@ function makeRow (id) {
       fill.style.transition = 'none'
       requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.transition = '' }))
     }
-    fill.style.width = `${level * 100}%`
-    bar.setAttribute('aria-valuenow', Math.floor(level * 100))
+    if (shownLevel !== level) {
+      shownLevel = level
+      fill.style.width = `${level * 100}%`
+      bar.setAttribute('aria-valuenow', Math.floor(level * 100))
+    }
     setText(words, part === undefined ? status(row) : `Copying to OneDrive, ${percent(part, 1)}`)
+    setText(more, part === undefined ? source(row) : '')
     setText(amount, progress(row))
     down.show(row.down)
     up.show(row.up)
 
     const isOpen = row.id === openId
     el.classList.toggle('open', isOpen)
-    name.setAttribute('aria-expanded', isOpen)
+    if (name.ariaExpanded !== String(isOpen)) name.ariaExpanded = isOpen
     if (isOpen && state.open?.id === id) {
       if (!view.details) {
         el.querySelector('.details')?.remove() // Still closing.
@@ -391,8 +408,8 @@ function makeDetails (id) {
   }
 }
 
-const down = speedLabel('down', 12)
-const up = speedLabel('up', 12)
+const down = speedLabel('down')
+const up = speedLabel('up')
 
 /** Remembers the speeds once a second, and says so when a download finishes. */
 function takeNote (before, now) {
@@ -408,35 +425,43 @@ function takeNote (before, now) {
       history.set(row.id, past)
     }
     if (row.finished && before?.list.some(old => old.id === row.id && !old.finished)) {
-      toast('tick', `${row.name} has finished`, { label: 'Show', run: () => act('show', row.id) })
+      toast('tick', `Finished: ${row.name}`, { label: 'Show', run: () => act('show', row.id) })
     }
   }
   for (const id of history.keys()) if (!now.list.some(row => row.id === id)) history.delete(id)
 }
 
 const tabs = FILTERS.map(({ id, label }) => {
-  const count = h('span', { class: 'count' })
-  const el = h('button', { type: 'button', class: 'tab', onclick: () => { filter = FILTERS.find(f => f.id === id); render() } }, label, count)
-  return { id, el, count }
+  const total = h('span', { class: 'count' })
+  const el = h('button', { type: 'button', class: 'tab', onclick: () => { filter = FILTERS.find(f => f.id === id); render() } }, label, total)
+  return { id, el, total }
 })
+
+let slid = '' // What the pale pill was last placed for.
 
 function renderFilters () {
   $('filters').hidden = state.list.length === 0
   if (!state.list.length) return
-  tabs.forEach(({ id, el, count }, i) => {
-    setText(count, String(state.list.filter(FILTERS[i].has).length))
-    el.setAttribute('aria-pressed', id === filter.id)
+  tabs.forEach(({ id, el, total }, i) => {
+    setText(total, count(state.list.filter(FILTERS[i].has).length))
+    if (el.ariaPressed !== String(id === filter.id)) el.ariaPressed = id === filter.id
   })
-  const { el } = tabs.find(tab => tab.id === filter.id)
-  $('slider').style.width = `${el.offsetWidth}px`
-  $('slider').style.transform = `translateX(${el.offsetLeft}px)`
+  // Measuring makes the page work out its layout, so only do it when something moved.
+  const looks = [filter.id, innerWidth, ...tabs.map(tab => tab.total.textContent)].join()
+  if (looks !== slid) {
+    slid = looks
+    const { el } = tabs.find(tab => tab.id === filter.id)
+    const { offsetWidth, offsetLeft } = el
+    $('slider').style.width = `${offsetWidth}px`
+    $('slider').style.transform = `translateX(${offsetLeft}px)`
+  }
 
   const running = state.list.some(row => !['paused', 'done', 'error'].includes(row.status))
   $('all').hidden = !running && !state.list.some(row => row.status === 'paused')
   const words = running ? 'Pause all' : 'Resume all'
   if ($('all').textContent !== words) {
     const first = !$('all').textContent
-    $('all').replaceChildren(icon(running ? 'pause' : 'play', 12, 1.9), words)
+    $('all').replaceChildren(icon(running ? 'pause' : 'play', 12), words)
     if (!first) pop($('all').firstChild)
   }
 }
@@ -507,11 +532,12 @@ function render () {
 function rowMenu (event, row) {
   const item = (icon, label, run) => ({ icon, label, run })
   const action = mainAction(row)
+  const cloud = cloudAction(row)
   const items = [
     item(action.icon, action.label, () => act(action.command, row.id)),
     item('folder', 'Show in Finder', () => act('show', row.id)),
     item('link', 'Copy magnet link', () => copyLink(row.id)),
-    ...(row.finished ? [item('cloud', copying.has(row.id) ? 'Stop copying to OneDrive' : 'Upload to OneDrive', () => toOneDrive(row))] : []),
+    ...(row.finished && row.status !== 'error' ? [item(cloud.icon, cloud.label, () => toOneDrive(row))] : []),
     item('remove', 'Remove', () => removeDialog(row))
   ]
   showMenu(event, row.name, [...items.slice(0, -1), null, items.at(-1)])
@@ -525,7 +551,7 @@ function chooseDrive (names) {
   return showDialog('alert', close => [h('div', { class: 'dialog-body' },
     h('img', { class: 'badge', src: BADGE, alt: '' }),
     h('h2', {}, 'Which OneDrive?'),
-    h('div', { class: 'stack' }, names.map(name => button(name, { onclick: () => close(name) })), button('Cancel', { class: 'plain', onclick: () => close() })))])
+    h('div', { class: 'stack' }, names.map(name => button(name, { onclick: () => close(name) })), button('Cancel', { onclick: () => close() })))])
 }
 
 async function removeDialog (row) {
@@ -751,13 +777,13 @@ function settingsDialog () {
     const homeRow = h('div', { class: 'setting' }, h('div', {}, 'Home Wi-Fi', homeNote), setHome)
     const logNote = h('small')
     const logButtons = h('div', { class: 'buttons' },
-      button('See', { 'aria-label': 'See the log', onclick: () => logAction('showLog') }),
+      button('Show', { 'aria-label': 'Show the log', onclick: () => logAction('showLog') }),
       button('Export', { 'aria-label': 'Export the log', onclick: () => logAction('exportLog') }),
       button('Delete', { class: 'danger', 'aria-label': 'Delete the log', onclick: () => logAction('clearLog') }))
     const lookAtLog = async () => {
       const { lines, bytes } = await ask('logInfo').catch(() => ({ lines: 0 }))
       logButtons.hidden = !lines
-      setText(logNote, lines ? `${lines} ${lines === 1 ? 'line' : 'lines'}, ${size(bytes)}, on this Mac only` : 'Empty')
+      setText(logNote, lines ? `${size(bytes)}, on this Mac only` : 'Empty')
     }
     const logAction = async command => {
       try {
@@ -932,9 +958,13 @@ document.addEventListener('drop', event => {
 // ---------------------------------------------------------------------------
 // Starting
 
-// Up and Down move between torrents. Delete asks before removing one.
+// Up and Down move between torrents. Delete asks before removing one. The Mac's own
+// keys for a right-click, or Shift and F10, open the menu.
 $('list').addEventListener('keydown', event => {
   const el = event.target.closest('.row')
+  if (el && ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu' || (event.key === 'Enter' && event.ctrlKey))) {
+    return rowMenu(event, rows.get(el.dataset.id).row)
+  }
   if (!el || event.metaKey || event.ctrlKey || event.altKey) return
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     const next = event.key === 'ArrowDown' ? el.nextElementSibling : el.previousElementSibling
@@ -963,11 +993,11 @@ $('find').addEventListener('keydown', event => {
   render()
 })
 $('tabs').append(...tabs.map(tab => tab.el))
-$('search').prepend(icon('look', 14))
+$('search').prepend(icon('look', 12))
 $('all').addEventListener('click', () => act($('all').textContent === 'Pause all' ? 'pauseAll' : 'resumeAll'))
 $('speeds').append(down, up)
-$('add').prepend(icon('plus', 13, 2.2))
-drop.querySelector('.mark').append(icon('down', 26, 2))
+$('add').prepend(icon('plus', 12))
+drop.querySelector('.mark').append(icon('down', 24, 1.6))
 $('add').addEventListener('click', () => command('add'))
 $('settings').addEventListener('click', () => command('settings'))
 document.addEventListener('close', () => setTimeout(workThrough), true)

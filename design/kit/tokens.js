@@ -12,7 +12,8 @@ export const TOKENS = [
       ['--line', 'Thin separators, and a button while it is pressed'],
       ['--track', 'The empty part of a bar, a wave or the piece map'],
       ['--control-line', 'Edges of buttons and fields'],
-      ['--control-strong', 'Edges of empty tick boxes, and bars that are standing still'],
+      ['--control-strong', 'Edges of empty tick boxes'],
+      ['--still', 'Bars that are paused or waiting'],
       ['--switch-off', 'A switch that is off'],
       ['--knob', 'The round part of a switch, in both themes'],
       ['--veil', 'Over the window while something is dragged in'],
@@ -29,6 +30,7 @@ export const TOKENS = [
       ['--orange-soft', 'Bars that are checking or looking for peers'],
       ['--on-orange', 'Words and icons on orange'],
       ['--glow', 'Around the field being typed in'],
+      ['--glow-bad', 'Around that field after a mistake'],
       ['--shine', 'The light that runs along a moving bar']
     ]
   },
@@ -56,20 +58,32 @@ export const TOKENS = [
   {
     group: 'Lettering',
     kind: 'type',
-    note: 'The Mac’s own font. Five sizes; difference in weight does the rest.',
+    note: 'The Mac’s own font. Four sizes; difference in weight does the rest. The --t names set size and line height together.',
     tokens: [
       ['--size-hero', 'Empty window and drop area. Bold, 26 px lines'],
-      ['--size-title', 'Dialog titles. Bold, 21 px lines'],
+      ['--size-title', 'Dialog titles. Bold, 20 px lines'],
       ['--size-app', 'The app’s name. Bold'],
       ['--size-body', 'Nearly everything: names (semibold), buttons (medium), files and settings (regular). 18 px lines'],
-      ['--size-small', 'Status lines, sizes, notes, filters. 16 px lines']
+      ['--size-small', 'Status lines, sizes, notes, filters. 16 px lines'],
+      ['--t-large', '--size-hero with its lines'],
+      ['--t-title', '--size-title with its lines'],
+      ['--t-body', '--size-body with its lines'],
+      ['--t-small', '--size-small with its lines'],
+      ['--font', 'The Mac’s own font, and what stands in for it elsewhere'],
+      ['--tight', 'Letter spacing for titles only']
     ]
   },
   {
     group: 'Space',
     kind: 'space',
-    note: 'Compact, but the same everywhere. Pick the name that says what you are spacing.',
+    note: 'Compact, but the same everywhere. Every gap is one of the six steps. Pick the name that says what you are spacing, if there is one.',
     tokens: [
+      ['--s1', 'The smallest step'],
+      ['--s2', 'Step two'],
+      ['--s3', 'Step three'],
+      ['--s4', 'Step four'],
+      ['--s5', 'Step five'],
+      ['--s6', 'The largest step'],
       ['--gap-icon', 'Between an icon and its word'],
       ['--gap', 'Between things that belong together, such as buttons'],
       ['--gap-part', 'Between the parts of a dialog'],
@@ -85,6 +99,7 @@ export const TOKENS = [
     tokens: [
       ['--h-small', 'Small buttons, icon buttons, filters, menu lines'],
       ['--h-control', 'Buttons and number fields'],
+      ['--h-large', 'The buttons in an alert'],
       ['--h-field', 'Fields you type in'],
       ['--h-bar', 'The top bar']
     ]
@@ -108,6 +123,7 @@ export const TOKENS = [
     tokens: [
       ['--float', 'Menus and small messages'],
       ['--dialog', 'Dialogs'],
+      ['--lift', 'The main button under the pointer'],
       ['--knob-shadow', 'Under the round part of a switch']
     ]
   },
@@ -117,6 +133,7 @@ export const TOKENS = [
     note: 'From kit.js, play() uses the same times and turns itself off with Reduce Motion.',
     tokens: [
       ['--quick', 'Colours, as an answer to the pointer'],
+      ['--change', 'A status that changes colour'],
       ['--glide', 'Something changing place or size'],
       ['--spring', 'Something pressed, or an icon that swaps. Goes a little too far, then settles']
     ]

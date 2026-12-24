@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { barLevel, connected, FILTERS, matches, percent, progress, ratio, shortPath, size, speed, status, timeLeft } from '../src/ui/format.js'
+import { barLevel, connected, count, FILTERS, matches, percent, progress, ratio, shortPath, size, source, speed, status, timeLeft } from '../src/ui/format.js'
 
 test('20. sizes use decimal units', () => {
   assert.equal(size(0), '0 bytes')
@@ -45,8 +45,12 @@ test('20. times read naturally', () => {
 test('20. every status has its own words', () => {
   const row = { swarm: { seeders: 2, leechers: 1 }, left: 720, uploaded: 340e6, goal: 821e6, error: 'Oh no.' }
   const say = (name, extra) => status({ ...row, status: name, ...extra })
-  assert.equal(say('downloading'), 'Downloading, 12 min left, from 2 seeders and 1 leecher')
-  assert.equal(say('downloading', { swarm: { seeders: 1, leechers: 0 }, left: null }), 'Downloading from 1 seeder')
+  const whole = extra => say('downloading', extra) + source({ ...row, status: 'downloading', ...extra })
+  assert.equal(say('downloading'), 'Downloading, 12 min left')
+  assert.equal(whole(), 'Downloading, 12 min left, from 2 seeders and 1 leecher')
+  assert.equal(whole({ swarm: { seeders: 1, leechers: 0 }, left: null }), 'Downloading from 1 seeder')
+  assert.equal(whole({ swarm: null }), 'Downloading, 12 min left')
+  assert.equal(source({ ...row, status: 'sharing' }), '')
   assert.equal(say('sharing'), 'Sharing with 1 leecher, sent back 340 MB of 821 MB')
   assert.equal(say('sharing', { swarm: null, goal: null }), 'Ready to share, sent back 340 MB')
   assert.equal(say('error'), 'Oh no.')
@@ -70,6 +74,8 @@ test('20. filters and search', () => {
 test('20. seeders and ratios', () => {
   assert.equal(connected(3, 120), '3 of 120')
   assert.equal(connected(3, null), '3')
+  assert.equal(connected(12, 1204), '12 of 1,204')
+  assert.equal(count(999), '999')
   assert.equal(ratio({ uploaded: 5, size: 10 }), '0.50')
   assert.equal(ratio({ uploaded: 999, size: 1000 }), '0.99')
   assert.equal(ratio({ uploaded: 0, size: 0 }), '0.00')

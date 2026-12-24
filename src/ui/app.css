@@ -8,46 +8,46 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 52px;
-  padding: 0 16px 0 88px;
+  gap: var(--s2);
+  height: var(--h-bar);
+  padding: 0 var(--edge) 0 88px; /* The Mac's three window buttons are on the left. */
   border-bottom: 1px solid var(--line);
   -webkit-app-region: drag;
 }
 .toolbar button { -webkit-app-region: no-drag; }
-.toolbar h1 { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; margin-right: auto; }
-.speeds { display: flex; gap: 14px; margin-right: 10px; font-weight: 500; }
+.toolbar h1 { font: var(--t-title); font-weight: 700; letter-spacing: var(--tight); margin-right: auto; }
+.speeds { display: flex; gap: var(--s2); margin-right: var(--s2); font-weight: 500; }
 #add:hover svg { transform: rotate(90deg); }
 
 /* Filters --------------------------------------------------------------- */
 
-.filters { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.filters { flex: none; display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--edge); border-bottom: 1px solid var(--line); }
 .tabs { position: relative; display: flex; margin-right: auto; }
-.slider { position: absolute; left: 0; top: 0; height: 26px; border-radius: var(--pill); background: var(--peach); transition: transform var(--glide), width var(--glide); }
-.tab { position: relative; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border: 0; border-radius: var(--pill); background: none; color: var(--soft); font-size: 12px; font-weight: 500; transition: color var(--quick), transform var(--spring); }
+.slider { position: absolute; left: 0; top: 0; height: var(--h-small); border-radius: var(--pill); background: var(--peach); transition: transform var(--glide), width var(--glide); }
+.tab { position: relative; display: flex; align-items: center; gap: var(--s1); height: var(--h-small); padding: 0 var(--s3); border: 0; border-radius: var(--pill); background: none; color: var(--soft); font-size: 12px; font-weight: 500; transition: color var(--quick), transform var(--spring); }
 .tab:hover { color: var(--ink); }
-.tab[aria-pressed="true"] { color: var(--orange-ink); font-weight: 600; }
+.tab[aria-pressed="true"] { color: var(--orange-ink); }
 .count { font-weight: 400; }
-.search { display: flex; align-items: center; gap: 6px; width: 150px; height: 26px; padding: 0 10px; border-radius: var(--pill); background: var(--mist); box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); transition: width var(--glide), box-shadow var(--quick), background var(--quick); }
+.search { display: flex; align-items: center; gap: var(--s1); width: 150px; height: var(--h-small); padding: 0 var(--s2); border-radius: var(--pill); background: var(--mist); box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); transition: width var(--glide), box-shadow var(--quick), background var(--quick); }
 .search:focus-within { width: 210px; background: var(--white); box-shadow: inset 0 0 0 1px var(--orange), 0 0 0 3px var(--glow); }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 12px; user-select: text; }
 .search input::placeholder { color: var(--soft); }
-.none { padding: 72px 24px 0; color: var(--soft); text-align: center; }
+.none { flex: 1; display: grid; place-content: center; padding: 0 var(--s6) var(--s6); overflow-wrap: anywhere; color: var(--soft); text-align: center; }
 
 /* List ------------------------------------------------------------------ */
 
-.list { flex: 1; overflow-y: auto; padding: 4px 8px; }
+.list { flex: 1; overflow-y: auto; padding: var(--s1) var(--s2); }
 
 .row {
   position: relative;
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
-  column-gap: 12px;
-  padding: 11px 12px 12px;
+  column-gap: var(--s3);
+  padding: var(--s3) var(--s2); /* With the list's own 8 px this lines up with the bars above. */
   border-radius: var(--r-list);
   transition: background var(--quick);
 }
-.row + .row::before { content: ""; position: absolute; top: 0; left: 56px; right: 12px; border-top: 1px solid var(--line); }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 52px; right: var(--s2); border-top: 1px solid var(--line); }
 .row:hover, .row.is-hover { background: var(--mist); }
 .row:not(.open):hover::before, .row:not(.open):hover + .row::before, .row.is-hover::before, .row.is-hover + .row::before { border-color: transparent; }
 .row.open { background: none; }
@@ -59,53 +59,54 @@
 .row[data-status="looking"] .mark, .row[data-status="finding"] .mark { background: var(--wait-tint); color: var(--wait); }
 .row[data-status="error"] .mark { background: var(--bad-tint); color: var(--bad); }
 .row[data-status="looking"] .mark svg, .row[data-status="finding"] .mark svg { animation: search 1.8s ease-in-out infinite; }
-@keyframes search { 50% { transform: translate(1.5px, -1.5px) rotate(12deg); opacity: 0.55; } }
+@keyframes search { 50% { transform: translate(1.5px, -1.5px) rotate(12deg); opacity: 0.7; } }
 
-.head { display: flex; align-items: center; gap: 8px; height: 26px; }
-.name { flex: 0 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: -3px; border: 0; border-radius: var(--r-small); background: none; font-weight: 600; text-align: left; }
+.head { display: flex; align-items: center; gap: var(--s2); height: var(--h-small); }
+.name { flex: 0 1 auto; display: flex; align-items: center; gap: var(--s1); min-width: 0; margin-left: -3px; border: 0; border-radius: var(--r-small); background: none; font-weight: 600; text-align: left; }
 .name svg { color: var(--soft); transition: transform var(--spring), color var(--quick); }
 .name:hover svg { color: var(--orange); }
 .row.open .name svg { color: var(--orange); transform: rotate(90deg); }
-.tools { display: flex; gap: 2px; margin: 0 -6px 0 auto; }
+.tools { display: flex; margin: 0 -5px 0 auto; } /* The drawings line up, not the squares around them. */
 
-.bar { height: 5px; margin: 4px 0 7px; border-radius: var(--pill); background: var(--track); overflow: hidden; }
-.bar i { position: relative; display: block; height: 100%; border-radius: var(--pill); background: var(--orange); overflow: hidden; transition: width 300ms linear, background 260ms ease-out; }
+.bar { height: 4px; margin: var(--s1) 0 var(--s2); border-radius: var(--pill); background: var(--track); overflow: hidden; }
+.bar i { position: relative; display: block; height: 100%; border-radius: var(--pill); background: var(--orange); overflow: hidden; transition: width 300ms linear, background var(--change); }
 /* A soft light runs along the bar while data is arriving. */
-.row[data-status="downloading"] .bar i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--shine), transparent) no-repeat 0 0 / 90px 100%; animation: shine 2.4s ease-in-out infinite; }
+.row[data-status="downloading"] .bar i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: max(100%, 90px); background: linear-gradient(90deg, transparent, var(--shine), transparent) no-repeat 0 0 / 90px 100%; animation: shine 2.4s ease-in-out infinite; }
 @keyframes shine { from { transform: translateX(-90px); } 70%, to { transform: translateX(100%); } }
 .row[data-status="sharing"] .bar i { background: var(--good); }
-.row[data-status="paused"] .bar i, .row[data-status="queued"] .bar i { background: var(--control-strong); }
+.row[data-status="paused"] .bar i, .row[data-status="queued"] .bar i { background: var(--still); }
 .row[data-status="checking"] .bar i, .row[data-status="looking"] .bar i { background: var(--orange-soft); }
 .row[data-status="error"] .bar i { background: var(--bad); }
 
-.foot { display: flex; justify-content: space-between; gap: 20px; color: var(--soft); font-size: 12px; line-height: 16px; }
+.foot { display: flex; justify-content: space-between; gap: var(--s4); color: var(--soft); font: var(--t-small); }
 .row[data-status="error"] .foot .cut { white-space: normal; color: var(--ink); }
-.numbers { flex: none; display: flex; gap: 14px; white-space: nowrap; }
+.numbers { flex: none; display: flex; gap: var(--s2); white-space: nowrap; }
 .numbers .speed { color: var(--ink); }
 
 /* Open row -------------------------------------------------------------- */
 
-.details { grid-column: 2; margin: 12px 0 2px var(--indent); }
+.details { grid-column: 2; margin: var(--s3) 0 var(--s1) var(--indent); }
 .map { display: block; width: 100%; height: 14px; transition: opacity var(--quick); }
 .row[data-status="paused"] .map, .row[data-status="done"] .map { opacity: 0.55; }
-.speed-box { margin-top: 12px; }
-.speed-box p { display: flex; justify-content: space-between; color: var(--soft); font-size: 12px; line-height: 16px; }
-.graph { display: block; width: 100%; height: 40px; margin-top: 4px; border-bottom: 1px solid var(--line); }
-.facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 12px 0 0; font-size: 12px; }
-.facts div { display: flex; gap: 6px; }
+.speed-box { margin-top: var(--s3); }
+.speed-box p { display: flex; justify-content: space-between; color: var(--soft); font: var(--t-small); }
+.graph { display: block; width: 100%; height: 40px; margin-top: var(--s1); border-bottom: 1px solid var(--line); }
+.facts { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s6); margin: var(--s3) 0 0; font: var(--t-small); }
+.facts div { display: flex; gap: var(--s1); }
 .facts div[hidden] { display: none; }
 .facts dt { color: var(--soft); }
 .facts dd { margin: 0; font-weight: 600; }
-.files { margin-top: 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.file { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.files { margin-top: var(--s3); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.speed-box:not([hidden]) + div .files { margin-top: 0; border-top: 0; } /* The graph's own line is enough. */
+.file { display: flex; align-items: center; gap: var(--s3); min-height: 30px; }
 .file + .file { border-top: 1px solid var(--line); }
 .file.all { font-weight: 600; }
 .file.all ~ .file { margin-left: var(--indent); }
-.file label { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; height: 30px; }
-.file .size { flex: none; color: var(--soft); font-size: 12px; }
+.file label { flex: 1; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: 30px; }
+.file .size { flex: none; color: var(--soft); font: var(--t-small); }
 .file.off .cut { color: var(--soft); }
 .file .link { flex: none; width: 38px; text-align: right; }
-.saved { margin-top: 9px; color: var(--soft); font-size: 12px; }
+.saved { margin-top: var(--s2); color: var(--soft); font: var(--t-small); }
 
 /* Empty window and dropping --------------------------------------------- */
 
@@ -114,16 +115,20 @@
 .empty h2 { margin-top: 24px; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -0.02em; }
 .empty p { margin-top: 4px; color: var(--soft); }
 
-.drop { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--veil); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; pointer-events: none; }
-.drop::before { content: ""; position: absolute; inset: 60px 16px 16px; z-index: -1; border: 2px dashed var(--orange); border-radius: var(--r-dialog); background: var(--peach); }
-.drop .mark { width: 56px; height: 56px; margin-top: 40px; background: var(--orange); color: var(--on-orange); }
+.drop { position: absolute; inset: var(--h-bar) 0 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); background: var(--white); font: var(--t-large); font-weight: 700; letter-spacing: var(--tight); pointer-events: none; }
+.drop::before { content: ""; position: absolute; inset: var(--edge); z-index: -1; border: 2px dashed var(--orange); border-radius: var(--r-dialog); background: var(--peach); }
+.drop .mark { width: 56px; height: 56px; background: var(--orange); color: var(--on-orange); }
 
 /* Smallest window -------------------------------------------------------- */
 
 @media (max-width: 700px) {
-  .numbers { gap: 10px; }
-  .foot { gap: 12px; }
+  .foot { gap: var(--s3); }
+  .foot .more { display: none; } /* It is in the open row too. */
   .search { width: 96px; }
-  .search:focus-within { width: 130px; }
-  .tab { padding: 0 9px; }
+  .search:focus-within { width: 128px; }
+  .tab { padding: 0 var(--s2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row[data-status="downloading"] .bar i::after { display: none; }
 }
