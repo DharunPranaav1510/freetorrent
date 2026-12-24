@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -50,6 +51,36 @@ test('22. a failed or cancelled copy leaves nothing of its own', async () => {
   assert.deepEqual(await tree(), before)
   await assert.rejects(putInOneDrive(path.join(home, 'gone'), album()), { code: 'ENOENT' })
   assert.ok(!(await fs.readdir(home)).includes('gone'))
+})
+
+test('22. two copies at once never share a name', async () => {
+  const both = await Promise.all([putInOneDrive(drive, album()), putInOneDrive(drive, album()), putInOneDrive(drive, album())])
+  assert.equal(new Set(both).size, 3)
+  for (const dir of both) assert.deepEqual((await fs.readdir(dir, { recursive: true })).sort(), ['a.txt', 'sub', 'sub/b.txt'])
+  const one = { name: 'one.txt', folder: false, files: [album().files[0]] }
+  assert.equal(new Set(await Promise.all([putInOneDrive(drive, one), putInOneDrive(drive, one)])).size, 2)
+})
+
+test('22. only ordinary files are copied', async () => {
+  const before = await tree()
+  await fs.writeFile(path.join(home, 'private.txt'), 'secret')
+  await fs.symlink(path.join(home, 'private.txt'), path.join(from, 'link.txt'))
+  execFileSync('mkfifo', [path.join(from, 'pipe.txt')])
+  await fs.mkdir(path.join(from, 'folder.txt'))
+  for (const odd of ['link.txt', 'pipe.txt', 'folder.txt']) {
+    const plan = album()
+    plan.files.push({ from: path.join(from, odd), to: odd, size: 1 })
+    await assert.rejects(putInOneDrive(drive, plan), { code: 'ODDFILE' }, odd)
+  }
+  assert.deepEqual(await tree(), before)
+})
+
+test('22. a file called OneDrive is not a OneDrive folder', async () => {
+  const other = await fs.mkdtemp(path.join(os.tmpdir(), 'undertow-cloud-'))
+  await fs.mkdir(path.join(other, 'Library', 'CloudStorage', 'OneDrive-Work'), { recursive: true })
+  await fs.writeFile(path.join(other, 'Library', 'CloudStorage', 'OneDrive-Old'), '')
+  assert.deepEqual((await oneDrives(other)).map(({ name }) => name), ['Work'])
+  await fs.rm(other, { recursive: true })
 })
 
 test('22. names OneDrive refuses are changed', () => {
