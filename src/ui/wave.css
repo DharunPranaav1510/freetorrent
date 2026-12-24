@@ -1,7 +1,7 @@
 /* The empty window. The water itself is drawn by wave.js. */
 
-.empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px 40px; text-align: center; }
+.empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 var(--s6) 40px; text-align: center; }
 /* The top quarter of the picture is empty until drops jump into it. */
-.empty canvas { width: 100%; max-width: 1116px; height: clamp(176px, 46vh, 396px); padding: 8px; border-radius: var(--r-control); touch-action: none; }
-.empty h2 { margin-top: 18px; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -0.02em; }
-.empty p { margin-top: 4px; color: var(--soft); }
+.empty canvas { width: 100%; max-width: 1116px; height: clamp(176px, 46vh, 396px); padding: var(--s2); border-radius: var(--r-control); touch-action: none; }
+.empty h2 { margin-top: var(--s4); font: var(--t-large); font-weight: 700; letter-spacing: var(--tight); }
+.empty p { margin-top: var(--s1); color: var(--soft); }
