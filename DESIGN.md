@@ -59,6 +59,7 @@ Buttons are pills. Fields and icon buttons have 8 px corners, rows and menus 10 
 - **Speed graph.** In the open row: the last minute, down in orange, up in green once it is big enough to see. It is hidden when nothing has moved.
 - **Filters.** Under the top bar: All, Downloading, Finished and Paused, each with its count. A pale orange pill slides to the chosen one. On the right are search (⌘F) and "Pause all", which turns into "Resume all" when nothing is running.
 - **Small messages.** A white pill at the bottom of the window, for a finished download or a copied link. It goes away by itself, and waits while the pointer is on it.
+- **Cloud.** On finished torrents only. An arrow into a cloud, a cross while copying, then a green cloud with a tick once the copy is made.
 - **Speeds.** An orange arrow for down, a grey one for up, with the number in dark text.
 - **Sheets** (add, confirm, settings). Title at the top left, buttons in a pale footer, main button on the right.
 - **Alerts** (remove, errors). Narrow and centred with the app icon and stacked buttons, like the Mac's own.

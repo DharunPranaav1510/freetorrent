@@ -1,7 +1,7 @@
 // Everything in the window. Names from torrents only ever reach the page as
 // text, never as HTML.
 
-import { barLevel, connected, FILTERS, matches, progress, ratio, sending, shortPath, size, speed, status } from './format.js'
+import { barLevel, connected, FILTERS, matches, percent, progress, ratio, sending, shortPath, size, speed, status } from './format.js'
 
 const $ = id => document.getElementById(id)
 const MAX_TORRENT_FILE = 50 * 1000 * 1000
@@ -48,6 +48,8 @@ const ICONS = {
   look: 'M7.2 3a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4M10.4 10.4l2.8 2.8',
   check: 'M13.5 8a5.5 5.5 0 1 1-3.6-5.2M5.8 8.2l1.7 1.7 3-3.6',
   warn: 'M8 4v5M8 11.9v.1',
+  cloud: 'M4.7 11.6a2.7 2.7 0 0 1-.4-5.4 3.8 3.8 0 0 1 7.3.6 2.5 2.5 0 0 1 .1 4.8M8 13.3V8.2M6.2 9.9 8 8.1l1.8 1.8',
+  clouded: 'M4.7 12h6.7a2.6 2.6 0 0 0 .2-5.2 3.8 3.8 0 0 0-7.3-.6A2.9 2.9 0 0 0 4.7 12M6.2 8.9l1.3 1.3 2.4-2.6',
   link: 'M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.4 8.9a2.6 2.6 0 0 0 3.7 3.7l.9-.9',
   retry: 'M13 8a5 5 0 1 1-1.6-3.7M13 2.2v2.6h-2.6',
   folder: 'M2 4.4c0-.6.4-1 1-1h3l1.5 1.6H13c.6 0 1 .4 1 1v5.6c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z',
@@ -235,6 +237,22 @@ function mainAction (row) {
 const act = (command, ...args) => ask(command, ...args).catch(err => alertBox('That didn’t work', err.message))
 const copyLink = id => ask('copyLink', id).then(() => toast('link', 'Magnet link copied'), err => alertBox('That didn’t work', err.message))
 
+const copying = new Map() // Copies to OneDrive under way: from 0 to 1.
+
+async function toOneDrive (row, account) {
+  if (copying.has(row.id)) return act('cancelUpload', row.id)
+  try {
+    const { choose, done } = await ask('upload', row.id, account)
+    if (choose) {
+      const picked = await chooseDrive(choose)
+      if (picked) return toOneDrive(row, picked)
+    }
+    if (done) toast('cloud', 'Copied. OneDrive uploads it from here', { label: 'Show', run: () => act('showUpload', row.id) })
+  } catch (err) {
+    alertBox('Couldn’t copy to OneDrive', err.message)
+  }
+}
+
 function makeRow (id) {
   const view = { id, row: null, details: null }
   const mark = h('span', { class: 'mark', 'aria-hidden': 'true' })
@@ -242,6 +260,7 @@ function makeRow (id) {
   const name = h('button', { type: 'button', class: 'name', onclick: () => toggle(id) }, icon('arrow', 12, 1.9), label)
   const tool = (glyph, onclick, kind = '') => h('button', { type: 'button', class: `tool ${kind}`, onclick }, ...(glyph ? [icon(glyph)] : []))
   const main = tool(null, () => act(mainAction(view.row).command, id))
+  const cloud = tool('cloud', () => toOneDrive(view.row))
   const show = tool('folder', () => act('show', id))
   const remove = tool('remove', () => removeDialog(view.row), 'remove')
   const fill = h('i')
@@ -253,7 +272,7 @@ function makeRow (id) {
   const el = h('li', { class: 'row', 'data-id': id, oncontextmenu: event => rowMenu(event, view.row) },
     mark,
     h('div', {},
-      h('div', { class: 'head' }, name, h('div', { class: 'tools' }, main, show, remove)),
+      h('div', { class: 'head' }, name, h('div', { class: 'tools' }, main, cloud, show, remove)),
       bar,
       h('div', { class: 'foot' }, words, h('span', { class: 'numbers' }, amount, down, up))
     )
@@ -284,6 +303,16 @@ function makeRow (id) {
       }
       bar.setAttribute('aria-label', `${row.status === 'sharing' ? 'Sent back' : 'Progress'}: ${row.name}`)
     }
+    const part = copying.get(id)
+    const cloudTip = part !== undefined ? 'Stop copying to OneDrive' : row.cloud ? 'Copied to OneDrive. Copy again' : 'Upload to OneDrive'
+    cloud.hidden = !row.finished || row.status === 'error'
+    if (cloud.title !== cloudTip) {
+      cloud.replaceChildren(icon(part !== undefined ? 'remove' : row.cloud ? 'clouded' : 'cloud'))
+      if (cloud.title) pop(cloud.firstChild)
+      cloud.title = cloudTip
+      cloud.setAttribute('aria-label', `${cloudTip}: ${row.name}`)
+      cloud.classList.toggle('good', part === undefined && row.cloud)
+    }
     const level = barLevel(row)
     // Sliding only makes sense while the bar is measuring the same thing.
     if (before?.status !== row.status) {
@@ -292,7 +321,7 @@ function makeRow (id) {
     }
     fill.style.width = `${level * 100}%`
     bar.setAttribute('aria-valuenow', Math.floor(level * 100))
-    setText(words, status(row))
+    setText(words, part === undefined ? status(row) : `Copying to OneDrive, ${percent(part, 1)}`)
     setText(amount, progress(row))
     down.show(row.down)
     up.show(row.up)
@@ -568,9 +597,10 @@ function rowMenu (event, row) {
     item(action.icon, action.label, () => act(action.command, row.id)),
     item('folder', 'Show in Finder', () => act('show', row.id)),
     item('link', 'Copy magnet link', () => copyLink(row.id)),
+    ...(row.finished ? [item('cloud', copying.has(row.id) ? 'Stop copying to OneDrive' : 'Upload to OneDrive', () => toOneDrive(row))] : []),
     item('remove', 'Remove', () => removeDialog(row))
   ]
-  const menu = h('div', { class: 'menu', role: 'menu', 'aria-label': row.name }, items[0], items[1], items[2], h('hr'), items[3])
+  const menu = h('div', { class: 'menu', role: 'menu', 'aria-label': row.name }, items.slice(0, -1), h('hr'), items.at(-1))
   document.body.append(menu)
   menu.style.left = `${Math.min(event.clientX, innerWidth - menu.offsetWidth - 8)}px`
   menu.style.top = `${Math.min(event.clientY, innerHeight - menu.offsetHeight - 8)}px`
@@ -636,6 +666,14 @@ function alertBox (title, text) {
     h('h2', {}, title),
     h('p', { class: 'sub' }, text),
     h('div', { class: 'stack' }, button('OK', { class: 'main', autofocus: true, onclick: () => close() })))])
+}
+
+/** Only asked when there is more than one OneDrive on this Mac. */
+function chooseDrive (names) {
+  return showDialog('alert', close => [h('div', { class: 'dialog-body' },
+    h('img', { class: 'badge', src: 'icon.svg', alt: '' }),
+    h('h2', {}, 'Which OneDrive?'),
+    h('div', { class: 'stack' }, names.map(name => button(name, { onclick: () => close(name) })), button('Cancel', { class: 'plain', onclick: () => close() })))])
 }
 
 async function removeDialog (row) {
@@ -1101,6 +1139,10 @@ window.undertow.listen(message => {
     settingsChanged()
     if (first && state.settings.log === null) add({ command: 'consent' }) // After anything already waiting.
     if (first) workThrough()
+  } else if (message.type === 'upload') {
+    if (message.ended) copying.delete(message.id)
+    else copying.set(message.id, message.total ? message.done / message.total : 0)
+    render()
   } else if (message.type === 'add') {
     add(...message.items)
   } else if (message.type === 'command') {

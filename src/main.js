@@ -6,6 +6,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { addresses, currentNetwork } from './network.js'
+import { oneDrives, putInOneDrive, wakeOneDrive } from './onedrive.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PAGE = path.join(HERE, 'ui', 'index.html')
@@ -245,6 +246,52 @@ function lockDown () {
 }
 
 // ---------------------------------------------------------------------------
+// OneDrive
+
+const NO_ONEDRIVE = 'OneDrive isn’t set up on this Mac. Open Microsoft’s OneDrive app, sign in, and try again.'
+const uploads = new Map() // Running copies: { stop, ended }.
+const uploaded = new Map() // Where each copy went, while the app is open.
+
+async function upload (id, account) {
+  if (uploads.has(id)) throw new AppError('That is already being copied to OneDrive.')
+  const stop = new AbortController()
+  const ended = Promise.withResolvers()
+  uploads.set(id, { stop, ended: ended.promise })
+  try {
+    const drives = await oneDrives(app.getPath('home'))
+    if (!drives.length) throw new AppError(NO_ONEDRIVE)
+    const drive = drives.length === 1 ? drives[0] : drives.find(({ name }) => name === account)
+    if (!drive) return { choose: drives.map(({ name }) => name) }
+    const plan = await engine.call('uploadPlan', id)
+    let last = 0
+    const onprogress = (done, total) => {
+      if (Date.now() - last < 150) return
+      last = Date.now()
+      tell({ type: 'upload', id, done, total })
+    }
+    tell({ type: 'upload', id, done: 0, total: 1 })
+    uploaded.set(id, await putInOneDrive(drive.path, plan, { signal: stop.signal, onprogress }))
+    wakeOneDrive()
+    await engine.call('setCloud', id).catch(() => {}) // It may have been removed meanwhile.
+    return { done: true }
+  } catch (err) {
+    if (stop.signal.aborted) return { cancelled: true }
+    if (err instanceof AppError) throw err
+    console.log(`OneDrive: ${err.message}`)
+    throw new AppError({
+      EPERM: 'macOS didn’t let Undertow into OneDrive. Allow it in System Settings, under Privacy & Security, Files and Folders.',
+      EACCES: 'macOS didn’t let Undertow into OneDrive. Allow it in System Settings, under Privacy & Security, Files and Folders.',
+      ENOSPC: 'There isn’t enough space on this Mac to make the copy. Free up some space, then try again.',
+      ENOENT: 'The files or the OneDrive folder are missing. Check both, then try again.'
+    }[err.code] || 'The copy to OneDrive didn’t work. Try again.')
+  } finally {
+    uploads.delete(id)
+    ended.resolve()
+    tell({ type: 'upload', id, ended: true })
+  }
+}
+
+// ---------------------------------------------------------------------------
 // What the page may ask for
 
 const isId = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value)
@@ -323,6 +370,12 @@ const commands = {
     const problem = await shell.openPath(await engine.call('locate', id, index))
     if (problem) throw new AppError('No app on this Mac can open that file. Use Show in Finder instead.')
   },
+  upload (id, account) {
+    check(isId(id) && (account === undefined || typeof account === 'string'))
+    return upload(id, account)
+  },
+  cancelUpload (id) { check(isId(id)); uploads.get(id)?.stop.abort() },
+  showUpload (id) { check(isId(id) && uploaded.has(id)); shell.showItemInFolder(uploaded.get(id)) },
   async show (id) {
     check(isId(id))
     shell.showItemInFolder(await engine.call('locate', id))
@@ -522,7 +575,11 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting) return
     quitting = true
     const giveUp = new Promise(resolve => setTimeout(resolve, 6000))
-    const closed = engine.child ? engine.call('close').catch(() => {}) : null
+    for (const { stop } of uploads.values()) stop.abort()
+    const closed = Promise.all([
+      ...[...uploads.values()].map(({ ended }) => ended),
+      engine.child ? engine.call('close').catch(() => {}) : null
+    ])
     Promise.race([closed, giveUp]).then(() => {
       saved = true
       engine.child?.kill()

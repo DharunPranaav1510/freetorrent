@@ -673,6 +673,26 @@ test('16d. the log needs consent, and gives nothing away', async () => {
   assert.ok(!await exists(file))
 })
 
+test('16e. only a finished download can go to OneDrive, with only its chosen files', async () => {
+  const torrent = await makeTorrent('Cloud', { 'a.bin': randomBytes(600 * KB), 'sub/b.txt': Buffer.from('b'), 'skip.txt': Buffer.from('c') })
+  await send(torrent, { uploadLimit: 400 * KB })
+  const { engine, dir, home } = await fresh()
+  const id = await add(engine, torrent, { selected: [0, 1] })
+  await assert.rejects(engine.uploadPlan(id), { code: 'notReady' })
+  await isFinished(engine, id)
+  assert.deepEqual(await engine.uploadPlan(id), {
+    name: 'Cloud',
+    folder: true,
+    files: [{ from: path.join(dir, 'Cloud', 'a.bin'), to: 'a.bin', size: 600 * KB }, { from: path.join(dir, 'Cloud', 'sub', 'b.txt'), to: 'sub/b.txt', size: 1 }]
+  })
+  await engine.setCloud(id)
+  await engine.close()
+  const again = await open(home, dir)
+  assert.equal(row(again, id).cloud, true)
+  await fs.rm(path.join(dir, 'Cloud', 'a.bin'))
+  await assert.rejects(again.uploadPlan(id), { code: 'gone' })
+})
+
 test('17. removing lists only its own files', async () => {
   const torrent = await makeTorrent('Mine', { 'a.bin': randomBytes(30 * KB), 'in/b.bin': randomBytes(30 * KB), 'in/deep/c.bin': randomBytes(30 * KB) })
   await send(torrent)

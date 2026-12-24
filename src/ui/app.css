@@ -139,6 +139,7 @@ svg { display: block; flex: none; pointer-events: none; }
 .tool:hover, .tool.is-hover { background: var(--peach); color: var(--orange-ink); }
 .tool:hover svg { transform: scale(1.12); }
 .tool:active { transform: scale(0.86); transition-duration: 60ms; }
+.tool.good { color: var(--good); }
 .tool.remove:hover { background: var(--bad-tint); color: var(--bad-ink); }
 .tool.remove:hover svg { transform: rotate(90deg); }
 

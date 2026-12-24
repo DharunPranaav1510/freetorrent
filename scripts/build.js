@@ -36,6 +36,7 @@ const [folder] = await packager({
     LSMinimumSystemVersion: '13.0',
     // macOS checks downloaded files before opening them.
     LSFileQuarantineEnabled: true,
+    NSFileProviderDomainUsageDescription: 'Undertow copies a finished download into your OneDrive when you ask it to.',
     NSLocalNetworkUsageDescription: 'Undertow looks for people on your network who have the same torrent, and asks your router to let others connect to you.',
     CFBundleDocumentTypes: [{
       CFBundleTypeName: 'Torrent file',

@@ -59,6 +59,16 @@ macOS keeps the name of your Wi-Fi private, so Undertow recognises your router i
 
 Downloading always sends small messages, such as asking for the next piece. Some downloads can be slower away from home, because people prefer those who send something back.
 
+## Upload to OneDrive
+
+Press the cloud button on a finished torrent, or right-click it and choose "Upload to OneDrive". Undertow puts a copy in a folder called "Undertow" in your OneDrive, and Microsoft's OneDrive app uploads it.
+
+- You need Microsoft's OneDrive app, signed in. Undertow never sees your Microsoft account.
+- The first time, macOS may ask whether Undertow can use files from OneDrive. Press Allow.
+- Undertow opens the OneDrive app if it is closed. Look at the cloud in the menu bar for how the upload is going.
+- Your download stays where it is, and nothing already in OneDrive is replaced. On the Mac's own disk the copy normally takes no extra space.
+- This uses whatever network you are on. The "at home" rule is only for sending to other people in a torrent.
+
 ## The anonymous log
 
 Undertow asks once whether it may keep a log of how your downloads go. Nothing is written before you say yes, and you can change your mind in Settings, where you can also see, export or delete the log.
@@ -97,6 +107,7 @@ This takes about a minute. The tests send real torrents from one part of your co
 | `src/main.js` | Window, menus, Dock, notifications, Finder, browser links, Trash |
 | `src/download-log.js` | The anonymous log |
 | `src/network.js` | Recognises your home Wi-Fi |
+| `src/onedrive.js` | Copies finished downloads to OneDrive |
 | `src/preload.cjs` | The only bridge between the window and the app |
 | `src/ui/` | What you see. `format.js` turns numbers into words |
 | `scripts/build.js` | Makes `Undertow.app` |

@@ -1309,6 +1309,26 @@ export class Engine extends EventEmitter {
   }
 
   /** The path to show for a torrent, or to open for one finished file. */
+  /** What to copy when a finished download goes to OneDrive. */
+  async uploadPlan (id) {
+    const rec = this._get(id)
+    if (!rec.finished) throw new PlainError('notReady')
+    const files = []
+    for (const [i, file] of rec.files.entries()) {
+      if (!rec.selected[i] || file.pad || !file.own) continue
+      const from = this._dest(rec, i)
+      if (!await statOrNull(from)) throw new PlainError('gone')
+      files.push({ from, to: file.path, size: file.length })
+    }
+    return { name: path.basename(this._shown(rec)), folder: Boolean(rec.folder), files }
+  }
+
+  /** Remembers that a download was copied to OneDrive. */
+  async setCloud (id) {
+    this._get(id).cloud = true
+    await this._changed()
+  }
+
   async locate (id, index = null) {
     const rec = this._get(id)
     if (index === null) {
@@ -1358,6 +1378,7 @@ export class Engine extends EventEmitter {
         status,
         error: rec.error ? TEXT[rec.error] : null,
         finished: rec.finished,
+        cloud: rec.cloud,
         size,
         have,
         map,
@@ -1449,6 +1470,7 @@ function newRecord (source, dir, reuse) {
     uploaded: 0,
     bits: null,
     stamp: null,
+    cloud: false, // Whether it was copied to OneDrive.
     trace: null, // What the anonymous log remembers, if there is one.
     rt: newRuntime()
   }
@@ -1482,7 +1504,7 @@ function reviveRecord (saved, defaultDir) {
   const rec = newRecord(cleanSource({ ...saved.source, infoHash: saved.id }), usableDir(saved.dir) ? saved.dir : defaultDir, saved.reuse === true)
   rec.name = cleanName(saved.name ?? '') || rec.name
   if (Number.isFinite(saved.added)) rec.added = saved.added
-  for (const key of ['multi', 'placed', 'paused', 'finished', 'notified']) rec[key] = saved[key] === true
+  for (const key of ['multi', 'placed', 'paused', 'finished', 'notified', 'cloud']) rec[key] = saved[key] === true
   if (['auto', 'forever', 'stopped'].includes(saved.share)) rec.share = saved.share
   if (Object.hasOwn(TEXT, saved.error ?? '')) rec.error = saved.error
   if (Number.isFinite(saved.uploaded) && saved.uploaded > 0) rec.uploaded = saved.uploaded

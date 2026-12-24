@@ -6,7 +6,7 @@ import { Engine, removeEmptyDirs } from './engine.js'
 const port = process.parentPort
 const COMMANDS = new Set([
   'preview', 'previewReady', 'cancelPreview', 'checkDir', 'confirm', 'pause', 'resume',
-  'pauseAll', 'resumeAll', 'select', 'remove', 'setSettings', 'locate', 'link', 'setPlace', 'logInfo', 'clearLog', 'close'
+  'pauseAll', 'resumeAll', 'select', 'remove', 'setSettings', 'locate', 'link', 'setPlace', 'logInfo', 'clearLog', 'uploadPlan', 'setCloud', 'close'
 ])
 
 let engine = null
