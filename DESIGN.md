@@ -23,7 +23,7 @@ Every value below is set once, at the top of `src/ui/theme.css`, and used by nam
 | `--ink` | `#202124` | Main text |
 | `--soft` | `#6B7280` | Second-level text, resting icons |
 | `--line` | `#EAEAEA` | Separators |
-| `--control-strong` | `#8B919C` | Edges of empty tick boxes, switches that are off |
+| `--control-strong` | `#888E99` | Edges of empty tick boxes, switches that are off |
 | `--still` | `#B9BDC5` | Bars that are paused or waiting |
 | `--orange-pale` | `#FFB680` | Bars while checking or looking for peers |
 | `--good` | `#16A36A` | Finished, and the sharing bar |

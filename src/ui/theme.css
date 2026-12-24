@@ -12,7 +12,8 @@
   --line: #eaeaea;
   --track: #efefef;
   --control-line: #d9dade;
-  --control-strong: #8b919c; /* Empty tick boxes and switches, dark enough to find on white. */
+  --control-strong: #888e99; /* Empty tick boxes and switches, dark enough to find on white. */
+  --switch-off: var(--control-strong);
   --still: #b9bdc5; /* Bars that are standing still. */
   --glow: rgba(255, 107, 0, 0.22); /* Around the field being typed in. */
   --glow-bad: rgba(220, 69, 69, 0.18); /* The same after a mistake. */
@@ -131,7 +132,7 @@ svg { display: block; flex: none; pointer-events: none; }
 .button.plain:hover { background: var(--mist); }
 .button.danger { color: var(--bad-ink); }
 .button.danger:hover { background: var(--bad-tint); }
-.button:disabled { border-color: transparent; background: var(--track); color: var(--soft); pointer-events: none; }
+.button:disabled { border-color: var(--line); background: var(--mist); color: var(--soft); pointer-events: none; }
 
 .tool {
   display: grid;
@@ -185,7 +186,7 @@ input[type="checkbox"]:disabled { opacity: 0.45; }
 input[type="checkbox"]:not(:disabled):hover { border-color: var(--orange); }
 input[type="checkbox"]:not(:disabled):active { filter: brightness(0.92); }
 
-input.switch { width: 34px; height: 20px; border: 0; border-radius: var(--pill); background: var(--control-strong); transition: background var(--quick); }
+input.switch { width: 34px; height: 20px; border: 0; border-radius: var(--pill); background: var(--switch-off); transition: background var(--quick); }
 input.switch::before { content: ""; justify-self: start; width: 16px; height: 16px; margin-left: 2px; border-radius: 50%; background: var(--white); box-shadow: var(--knob); transition: transform var(--spring); }
 input.switch:checked { background: var(--orange); }
 input.switch:checked::before { transform: translateX(14px); }
