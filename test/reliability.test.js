@@ -504,6 +504,22 @@ test('r17b. pausing and resuming at the same moment doesn’t leave it stuck', a
   await assertFiles(path.join(dir, 'Blink'), torrent)
 })
 
+test('r17c. ticking a file just as a download is being paused works', async () => {
+  const torrent = makeTorrent('Tick', { 'a.bin': randomBytes(900 * KB), 'b.bin': randomBytes(20 * KB) })
+  const sender = await send(torrent, { uploadLimit: 900 * KB })
+  const { engine } = await fresh()
+  const id = await add(engine, torrent, { selected: [0] })
+  meet(engine, id, sender)
+  await until(() => row(engine, id).have > 100 * KB, 'some data')
+  const pausing = engine.pause(id)
+  while (!engine.records[0].rt.run.torrent.destroyed) await null
+  await engine.select(id, [0, 1])
+  await pausing
+  await engine.resume(id)
+  await isFinished(engine, id)
+  assert.equal(row(engine, id).size, 920 * KB)
+})
+
 test('r18. when the network part breaks, everything starts again', async () => {
   const torrent = makeTorrent('Restart', { 'a.bin': randomBytes(900 * KB), 'b.bin': randomBytes(KB) })
   const sender = await send(torrent, { uploadLimit: 900 * KB })

@@ -610,6 +610,8 @@ export class Engine extends EventEmitter {
       uploadLimit: limit(this.settings.upLimit),
       ...this.clientOptions
     })
+    // Its notes for developers fail if a torrent is stopped just as its check ends.
+    client.on('add', torrent => { torrent._debug = () => {} })
     client.on('error', err => {
       this._log(`Network problem: ${describe(err)}`)
       if (this.client !== client || !client.destroyed || this.closing) return
@@ -1461,7 +1463,7 @@ export class Engine extends EventEmitter {
       rec.notified = false
       rec.share = 'auto'
     }
-    if (live && !this._unsettled(rec, live)) this._choose(rec, run)
+    if (live && !run.stop.signal.aborted && !run.torrent.destroyed && !this._unsettled(rec, live)) this._choose(rec, run)
     else rec.rt.restart = true
     this._schedule()
     await this._changed()
