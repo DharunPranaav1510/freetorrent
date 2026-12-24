@@ -8,8 +8,8 @@ import os from 'node:os'
 function scutil (script) {
   return new Promise(resolve => {
     const child = execFile('/usr/sbin/scutil', [], { timeout: 4000 }, (err, out) => resolve(err ? '' : out))
-    child.stdin.on('error', () => {})
-    child.stdin.end(`${script}\nquit\n`)
+    child.stdin?.on('error', () => {}) // There is none if the Mac couldn't start it.
+    child.stdin?.end(`${script}\nquit\n`)
   })
 }
 
