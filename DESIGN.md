@@ -108,6 +108,7 @@ A button that can't be used yet is grey with grey words, whatever its colour is 
 - **Facts.** In the open row, under the piece map: seeders, leechers, uploaded and ratio. "3 of 120" means connected to 3 out of the 120 the tracker knows. The tracker's number is left out when it doesn't give one.
 - **Speed graph.** In the open row: the last minute, down in orange, up in green once it is big enough to see. It is hidden when nothing has moved.
 - **Filters.** Under the top bar: All, Downloading, Finished and Paused, each with its count. A pale orange pill slides to the chosen one. On the right are search (⌘F) and "Pause all", which turns into "Resume all" when nothing is running.
+- **Empty window.** The bars are water. They swell slowly, part around the pointer, splash when clicked, and can be pulled up and let go. Ripples run to both ends and come back. Crests are paler and troughs deeper, always mixed from the theme's oranges. Nothing is ever drawn over the words. From the keyboard, Space splashes and the arrow keys splash along it.
 - **Small messages.** A white pill at the bottom of the window, for a finished download or a copied link. It goes away by itself, and waits while the pointer or the keyboard is on its button. The news comes first ("Finished: name"), so a long name can't push it out.
 - **Cloud.** On finished torrents only. An arrow into a cloud, a square in a circle while copying, then a green cloud with a tick once the copy is made.
 - **Speeds.** An orange arrow for down, a grey one for up, with the number in dark text. Each has a fixed place, so nothing beside it moves when the number changes.
@@ -132,9 +133,9 @@ Movement answers something you did, or shows that something changed. It is short
 | Looking for peers | The magnifying glass drifts |
 | Dialogs, menus, small messages | Rise into place |
 | Wrong link | The field shakes once |
-| Empty window | The wave fills from left to right, once |
+| Empty window | Water pours in from the left and settles into a slow swell, drawn 20 times a second. It draws at full speed only while it is being played with, comes to rest after 20 seconds without input, and draws nothing while hidden or behind a dialog |
 
-The two curves are `--spring` and `--glide` in `theme.css`; `play()` in `kit.js` runs the rest. With "Reduce motion" on in macOS, nothing moves.
+The two curves are `--spring` and `--glide` in `theme.css`; `play()` in `kit.js` runs the rest. With "Reduce motion" on in macOS, nothing moves. The water in the empty window stands still, and only its colour changes softly near the pointer.
 
 ## How it behaves
 

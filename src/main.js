@@ -628,7 +628,13 @@ function buildMenu () {
       ]
     },
     ...playerMenu(),
-    { role: 'windowMenu' }
+    { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        { label: 'Licences', enabled: app.isPackaged, click: () => shell.openPath(path.join(process.resourcesPath, 'licences')) }
+      ]
+    }
   ]))
 }
 
