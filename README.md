@@ -109,7 +109,7 @@ This takes about a minute. The tests send real torrents from one part of your co
 | `src/network.js` | Recognises your home Wi-Fi |
 | `src/onedrive.js` | Copies finished downloads to OneDrive |
 | `src/preload.cjs` | The only bridge between the window and the app |
-| `src/ui/` | What you see. `format.js` turns numbers into words |
+| `src/ui/` | What you see. `theme.css` and `kit.js` hold the look and parts every window shares, `format.js` turns numbers into words |
 | `scripts/build.js` | Makes `Undertow.app` |
 | `stubs/` | Small stand-ins for two packages that need compiled code |
 | `test/` | The tests |

@@ -2,6 +2,7 @@
 // text, never as HTML.
 
 import { barLevel, connected, FILTERS, matches, percent, progress, ratio, sending, shortPath, size, speed, status } from './format.js'
+import { alertBox, BADGE, button, dialogOpen, h, icon, notice, play, pop, setText, showDialog, showMenu, toast, unfold } from './kit.js'
 
 const $ = id => document.getElementById(id)
 const MAX_TORRENT_FILE = 50 * 1000 * 1000
@@ -24,70 +25,6 @@ async function ask (command, ...args) {
 
 // ---------------------------------------------------------------------------
 // Building the page
-
-function h (tag, props = {}, ...children) {
-  const el = document.createElement(tag)
-  for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || value === null) continue
-    if (key.startsWith('on')) el.addEventListener(key.slice(2), value)
-    else if (key === 'class') el.className = value
-    else if (key in el) el[key] = value
-    else el.setAttribute(key, value)
-  }
-  el.append(...children.flat().filter(child => child !== null && child !== undefined))
-  return el
-}
-
-const ICONS = {
-  down: 'M8 3v9.5M4 8.7l4 4 4-4',
-  up: 'M8 13V3.5M4 7.3l4-4 4 4',
-  tick: 'm3.5 8.5 3 3 6-7',
-  pause: 'M5.7 4v8M10.3 4v8',
-  play: 'M5.2 3.6v8.8L12.3 8z',
-  clock: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M8 5v3.2l2 1.3',
-  look: 'M7.2 3a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4M10.4 10.4l2.8 2.8',
-  check: 'M13.5 8a5.5 5.5 0 1 1-3.6-5.2M5.8 8.2l1.7 1.7 3-3.6',
-  warn: 'M8 4v5M8 11.9v.1',
-  cloud: 'M4.7 11.6a2.7 2.7 0 0 1-.4-5.4 3.8 3.8 0 0 1 7.3.6 2.5 2.5 0 0 1 .1 4.8M8 13.3V8.2M6.2 9.9 8 8.1l1.8 1.8',
-  clouded: 'M4.7 12h6.7a2.6 2.6 0 0 0 .2-5.2 3.8 3.8 0 0 0-7.3-.6A2.9 2.9 0 0 0 4.7 12M6.2 8.9l1.3 1.3 2.4-2.6',
-  link: 'M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.4 8.9a2.6 2.6 0 0 0 3.7 3.7l.9-.9',
-  retry: 'M13 8a5 5 0 1 1-1.6-3.7M13 2.2v2.6h-2.6',
-  folder: 'M2 4.4c0-.6.4-1 1-1h3l1.5 1.6H13c.6 0 1 .4 1 1v5.6c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z',
-  remove: 'm4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6',
-  arrow: 'M6 3.8 10.2 8 6 12.2',
-  plus: 'M8 3.5v9M3.5 8h9',
-  alert: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2M8 5v3.4M8 10.9v.1'
-}
-
-function icon (name, pixels = 15, weight = 1.6) {
-  const NS = 'http://www.w3.org/2000/svg'
-  const svg = document.createElementNS(NS, 'svg')
-  const line = document.createElementNS(NS, 'path')
-  const attributes = { viewBox: '0 0 16 16', width: pixels, height: pixels, fill: 'none', stroke: 'currentColor', 'stroke-width': weight, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }
-  for (const [key, value] of Object.entries(attributes)) svg.setAttribute(key, value)
-  line.setAttribute('d', ICONS[name])
-  svg.append(line)
-  return svg
-}
-
-/** Plays a short animation, unless the Mac is set to reduce motion. Resolves when it ends. */
-function play (el, frames, options) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve()
-  return el.animate(frames, { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', ...options }).finished.catch(() => {})
-}
-const pop = el => play(el, { transform: ['scale(0.4)', 'scale(1.18)', 'scale(1)'], opacity: [0, 1, 1] }, { duration: 260 })
-
-/** Slides something open, or closed when `reverse` is set. */
-function unfold (el, reverse = false) {
-  const { marginTop, marginBottom, paddingTop, paddingBottom } = getComputedStyle(el)
-  el.classList.add('folding')
-  const closed = { height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }
-  const open = { height: `${el.offsetHeight}px`, marginTop, marginBottom, paddingTop, paddingBottom, opacity: 1 }
-  return play(el, reverse ? [open, closed] : [closed, open], { duration: 220 }).then(() => el.classList.remove('folding'))
-}
-
-const setText = (el, text) => { if (el.textContent !== text) el.textContent = text }
-const button = (text, props = {}) => h('button', { type: 'button', ...props, class: `button ${props.class || ''}` }, text)
 
 function speedLabel (direction, pixels) {
   const text = h('span')
@@ -200,24 +137,6 @@ function raiseWave (canvas) {
     if (rise < 1 && !$('empty').hidden) requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
-}
-
-/** A small message at the bottom of the window that goes away by itself. */
-function toast (glyph, text, action) {
-  const el = h('div', { class: 'toast' }, h('span', { class: 'mark' }, icon(glyph, 13, 2)), h('span', { class: 'cut' }, text))
-  const leave = () => {
-    clearTimeout(timer)
-    play(el, { opacity: [1, 0], transform: ['none', 'translateY(6px)'] }, { duration: 140, fill: 'forwards' }).then(() => el.remove())
-  }
-  let timer = setTimeout(leave, action ? 6000 : 2500)
-  if (action) {
-    el.append(h('button', { type: 'button', class: 'link', onclick: () => { leave(); action.run() } }, action.label))
-    el.addEventListener('pointerenter', () => clearTimeout(timer))
-    el.addEventListener('pointerleave', () => { timer = setTimeout(leave, 2000) })
-  }
-  $('toasts').append(el)
-  if ($('toasts').children.length > 3) $('toasts').firstElementChild.remove()
-  play(el, { opacity: [0, 1], transform: ['translateY(14px) scale(0.96)', 'none'] }, { duration: 260 })
 }
 
 // ---------------------------------------------------------------------------
@@ -585,13 +504,8 @@ function render () {
 // ---------------------------------------------------------------------------
 // Right-click menu
 
-let closeMenu = () => {}
-
 function rowMenu (event, row) {
-  event.preventDefault()
-  closeMenu()
-  const from = document.activeElement
-  const item = (glyph, label, run) => h('button', { type: 'button', role: 'menuitem', tabIndex: -1, onclick: () => { closeMenu(); run() } }, icon(glyph), label)
+  const item = (icon, label, run) => ({ icon, label, run })
   const action = mainAction(row)
   const items = [
     item(action.icon, action.label, () => act(action.command, row.id)),
@@ -600,85 +514,23 @@ function rowMenu (event, row) {
     ...(row.finished ? [item('cloud', copying.has(row.id) ? 'Stop copying to OneDrive' : 'Upload to OneDrive', () => toOneDrive(row))] : []),
     item('remove', 'Remove', () => removeDialog(row))
   ]
-  const menu = h('div', { class: 'menu', role: 'menu', 'aria-label': row.name }, items.slice(0, -1), h('hr'), items.at(-1))
-  document.body.append(menu)
-  menu.style.left = `${Math.min(event.clientX, innerWidth - menu.offsetWidth - 8)}px`
-  menu.style.top = `${Math.min(event.clientY, innerHeight - menu.offsetHeight - 8)}px`
-
-  const controller = new AbortController()
-  const { signal } = controller
-  closeMenu = () => {
-    controller.abort()
-    menu.remove()
-    closeMenu = () => {}
-    from?.focus?.()
-  }
-  menu.addEventListener('keydown', e => {
-    const at = items.indexOf(document.activeElement)
-    if (e.key === 'ArrowDown') items[(at + 1) % items.length].focus()
-    else if (e.key === 'ArrowUp') items[at <= 0 ? items.length - 1 : at - 1].focus()
-    else if (e.key === 'Escape' || e.key === 'Tab') closeMenu()
-    else return
-    e.preventDefault()
-  })
-  document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) closeMenu() }, { signal, capture: true })
-  window.addEventListener('blur', () => closeMenu(), { signal })
-  window.addEventListener('resize', () => closeMenu(), { signal })
-  $('list').addEventListener('scroll', () => closeMenu(), { signal })
-  play(menu, { opacity: [0, 1], transform: ['scale(0.94)', 'none'] }, { duration: 130 })
-  menu.tabIndex = -1
-  menu.focus({ focusVisible: false })
+  showMenu(event, row.name, [...items.slice(0, -1), null, items.at(-1)])
 }
 
 // ---------------------------------------------------------------------------
 // Dialogs
 
-const dialogOpen = () => document.querySelector('dialog[open]') !== null
-
-/** Shows a dialog. The promise ends when it closes, with what was chosen. */
-function showDialog (className, build) {
-  closeMenu()
-  const el = h('dialog', { class: className })
-  const done = Promise.withResolvers()
-  let answer = null
-  const close = value => {
-    answer = value ?? null
-    el.close()
-  }
-  el.append(...build(close, el))
-  const title = el.querySelector('h2')
-  title.id = `title-${Math.random().toString(36).slice(2)}`
-  el.setAttribute('aria-labelledby', title.id)
-  el.addEventListener('close', () => {
-    el.remove()
-    done.resolve(answer)
-  })
-  document.body.append(el)
-  el.showModal()
-  play(el, { opacity: [0, 1], transform: ['translateY(10px) scale(0.965)', 'none'] }, { duration: 240 })
-  play(el, { opacity: [0, 1] }, { duration: 200, pseudoElement: '::backdrop' })
-  return done.promise
-}
-
-function alertBox (title, text) {
-  return showDialog('alert', close => [h('div', { class: 'dialog-body' },
-    h('img', { class: 'badge', src: 'icon.svg', alt: '' }),
-    h('h2', {}, title),
-    h('p', { class: 'sub' }, text),
-    h('div', { class: 'stack' }, button('OK', { class: 'main', autofocus: true, onclick: () => close() })))])
-}
-
 /** Only asked when there is more than one OneDrive on this Mac. */
 function chooseDrive (names) {
   return showDialog('alert', close => [h('div', { class: 'dialog-body' },
-    h('img', { class: 'badge', src: 'icon.svg', alt: '' }),
+    h('img', { class: 'badge', src: BADGE, alt: '' }),
     h('h2', {}, 'Which OneDrive?'),
     h('div', { class: 'stack' }, names.map(name => button(name, { onclick: () => close(name) })), button('Cancel', { class: 'plain', onclick: () => close() })))])
 }
 
 async function removeDialog (row) {
   const choice = await showDialog('alert', close => [h('div', { class: 'dialog-body' },
-    h('img', { class: 'badge', src: 'icon.svg', alt: '' }),
+    h('img', { class: 'badge', src: BADGE, alt: '' }),
     h('h2', {}, 'Remove from the list?'),
     h('p', { class: 'sub' }, row.name),
     h('div', { class: 'stack' },
@@ -687,8 +539,6 @@ async function removeDialog (row) {
       button('Cancel', { onclick: () => close() })))])
   if (choice) act('remove', row.id, choice === 'trash')
 }
-
-const notice = (text, kind = '') => h('p', { class: `notice ${kind}`, role: 'alert' }, icon('alert', 16), h('span', {}, text))
 
 /** The "Add a torrent" dialog. Its answer is a preview, ready to confirm. */
 let closeAdd = null // Closes the "Add a torrent" dialog while it is open.

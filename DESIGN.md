@@ -2,7 +2,7 @@
 
 White, with vibrant orange. Bright, calm and compact: a carefully made Mac app rather than a tool for developers. The starting point was the bright orange on clean white of [KG Foods](https://www.kgfoods.co.in): its white top bar, solid orange pill button, thin-line icons and fine grey separators.
 
-Every value below is set once, at the top of `src/ui/app.css`, and used by name everywhere else. Change it there and the whole app follows.
+Every value below is set once, at the top of `src/ui/theme.css`, and used by name everywhere else. Change it there and the whole app follows.
 
 ## Three rules
 
@@ -84,7 +84,7 @@ Movement answers something you did, or shows that something changed. It is short
 | Wrong link | The field shakes once |
 | Empty window | The wave fills from left to right, once |
 
-The two curves are `--spring` and `--glide` in `app.css`; `play()` in `app.js` runs the rest. With "Reduce motion" on in macOS, nothing moves.
+The two curves are `--spring` and `--glide` in `theme.css`; `play()` in `kit.js` runs the rest. With "Reduce motion" on in macOS, nothing moves.
 
 ## Dark mode
 
