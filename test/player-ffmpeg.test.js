@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { decodeText, describe, fontsIn, isMedia, mimeOf, readList, subLanguage, writeList } from '../src/player/describe.js'
+import { decodeText, describe, firstFilm, fontsIn, isMedia, mimeOf, readList, subLanguage, writeList } from '../src/player/describe.js'
 import { attachment, audioArgs, clipArgs, cover, findTools, keyBefore, probe, run, runningCount, SHIFT, stopAll, stopStreams, stream, subsArgs, subsFromText, supArgs, thumbArgs, videoArgs, videoStream } from '../src/player/ffmpeg.js'
 
 let dir
@@ -290,4 +290,12 @@ test('playlists give the files on this computer', () => {
   const list = [{ path: '/m/#1.mp3', title: 'One\nline', duration: 61.7 }, { path: '/other/2.mp3', title: 'Two', duration: 5 }]
   assert.deepEqual(readList(writeList(list, '/m/x.m3u8'), '/m/x.m3u8'), ['/m/#1.mp3', '/other/2.mp3'])
   assert.deepEqual(['a.MKV', 'a.flac', 'a.m3u8', 'a.txt', 'a', '._a.mkv'].map(isMedia), [true, true, true, false, false, false])
+})
+
+test('Play begins with the film, not with its sample or extras', () => {
+  const file = (to, size) => ({ to, size })
+  assert.equal(firstFilm([file('Extras/a.mkv', 50), file('Film.mkv', 900), file('Sample.mkv', 20)]), 1)
+  assert.equal(firstFilm([file('E01.mkv', 400), file('E02.mkv', 900)]), 0, 'a shorter first episode still comes first')
+  assert.equal(firstFilm([file('01 Intro.flac', 5), file('02.flac', 900)]), 0, 'songs keep their order')
+  assert.equal(firstFilm([file('Theme.mp3', 5), file('Film.mkv', 900)]), 1)
 })

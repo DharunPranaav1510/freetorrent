@@ -82,15 +82,7 @@ Gaps and margins come from one short list: 4, 8, 12, 16, 20 and 24 px, named `--
 
 What is in the window starts 16 px from its sides, so the filters, the round marks and the bars line up. A nudge of a pixel or two to line up a drawing is fine, with a note saying why.
 
-## Space and shapes
-
-| Name | Value | Between |
-|---|---|---|
-| `--gap-icon` | 6 px | An icon and its word |
-| `--gap` | 8 px | Things that belong together |
-| `--gap-part` | 14 px | Parts of a dialog |
-| `--edge`, `--edge-dialog` | 16 px, 20 px | The side of a window or dialog, and what is in it |
-| `--indent` | 24 px | One step further in |
+## Shapes
 
 Buttons are pills. Fields and icon buttons have 8 px corners, rows and menus 10 px, dialogs 16 px. Things you press are 26 px high in the filters, rows and menus, 28 px elsewhere, and 32 px for the magnet link field and the buttons in an alert. The top bar is 52 px high.
 

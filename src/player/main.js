@@ -406,7 +406,7 @@ function updateMenu () {
     for (const item of items) {
       if (item.submenu) go(item.submenu.items)
       if (!item.id?.startsWith('player-')) continue
-      item.enabled = front
+      item.enabled = front || item.id === 'player-open'
       if (item.id === 'player-fullscreen') item.checked = front && window.isFullScreen()
       if (item.id === 'player-onTop') item.checked = front && window.isAlwaysOnTop()
     }
@@ -416,6 +416,7 @@ function updateMenu () {
 
 /** Menus for the menu bar: Playback, Audio, Video and Subtitles. */
 export const playerMenu = () => menuTemplate((name, value) => {
+  if (name === 'open' && !window?.isFocused()) return chooseMedia().catch(err => dialog.showErrorBox('That can’t be played', plainly(err)))
   tell({ type: 'command', name, value })
   updateMenu() // Only the window knows whether it is full screen, not the click.
 })
@@ -436,7 +437,7 @@ async function showWindow () {
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 },
     backgroundColor: '#0f0e0d',
-    webPreferences: { preload: path.join(HERE, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, partition: 'player', autoplayPolicy: 'no-user-gesture-required' }
+    webPreferences: { preload: path.join(HERE, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false, partition: 'player', autoplayPolicy: 'no-user-gesture-required' }
   })
   const contents = window.webContents
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -485,13 +486,16 @@ async function showWindow () {
   await window.loadURL(`${ORIGIN}/player/index.html`).catch(err => { if (!closing && !made.isDestroyed()) throw err })
 }
 
+/** What a person may read about an error. Technical text never gets that far. */
+export const plainly = err => err.code || /\n|Error|ffmpeg|Cannot/i.test(err.message) ? FAILED : err.message
+
 async function reply (event, work) {
   try {
     if (!window || event.senderFrame !== window.webContents.mainFrame) throw new Error('Not allowed')
     return { ok: true, value: await work() }
   } catch (err) {
     if (err.code || !/’|^There /.test(err.message)) console.log(`Player: ${err.message}`)
-    return { ok: false, message: err.code || /\n|Error|ffmpeg|Cannot/i.test(err.message) ? FAILED : err.message }
+    return { ok: false, message: plainly(err) }
   }
 }
 

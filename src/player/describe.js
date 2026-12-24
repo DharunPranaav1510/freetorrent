@@ -18,6 +18,14 @@ export const SUBTITLE_EXTENSIONS = SUBTITLES
 
 const extension = name => path.extname(name).slice(1).toLowerCase()
 export const isMedia = name => MEDIA_EXTENSIONS.includes(extension(name)) && !path.basename(name).startsWith('._')
+
+/** Which of these files to begin with. A sample or an extra can come first by
+ *  name, so films much smaller than the biggest are passed over. Songs aren't. */
+export function firstFilm (files) {
+  const isFilm = ({ to }) => VIDEO.includes(extension(to))
+  const biggest = Math.max(...files.filter(isFilm).map(({ size }) => size))
+  return Math.max(0, files.findIndex(file => isFilm(file) && file.size >= biggest / 4))
+}
 export const isList = name => LISTS.includes(extension(name))
 export const isSubtitle = name => SUBTITLES.includes(extension(name)) && !path.basename(name).startsWith('._')
 

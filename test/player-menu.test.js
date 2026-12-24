@@ -23,3 +23,7 @@ test('⌘+ and ⌘− change the speed, as in VLC and like + and −', () => {
   assert.equal(by('CmdOrCtrl+Plus'), 'player-faster')
   assert.equal(by('CmdOrCtrl+-'), 'player-slower')
 })
+
+test('Open Media works without a player, and the rest waits for one', () => {
+  assert.deepEqual(items.filter(item => item.enabled).map(item => item.id), ['player-open'])
+})

@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url'
 import { AppError, canRun, forPage, fromEngine, isId, isIndex, isIndexes, isText, pageSettings } from './guard.js'
 import { addresses, currentNetwork } from './network.js'
 import { oneDrives, putInOneDrive, wakeOneDrive } from './onedrive.js'
-import { isList } from './player/describe.js'
-import { isMedia, openMedia, playerMenu, registerPlayer } from './player/main.js'
+import { firstFilm, isList } from './player/describe.js'
+import { isMedia, openMedia, plainly, playerMenu, registerPlayer } from './player/main.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PAGE = path.join(HERE, 'ui', 'index.html')
@@ -333,18 +333,21 @@ const inOrder = new Intl.Collator('en', { numeric: true }).compare
  *  else is in it comes next. */
 async function playTorrent (id, index) {
   const first = index === undefined ? null : await engine.call('locate', id, index)
-  if (!latest?.list.find(row => row.id === id)?.finished) return openMedia([first])
+  const open = (...what) => openMedia(...what).catch(err => { throw new AppError(plainly(err)) })
+  if (!latest?.list.find(row => row.id === id)?.finished) return open([first])
   const { files } = await engine.call('uploadPlan', id, false)
   const films = files.filter(({ to }) => isMedia(to))
+  if (!films.length) await engine.call('uploadPlan', id) // Says so if they are gone.
   // An album often comes with a playlist of itself, which would play it twice.
   const alone = films.filter(({ to }) => !isList(to))
-  const paths = (alone.length ? alone : films).sort((a, b) => inOrder(a.to, b.to)).map(({ from }) => from)
-  const start = first ? paths.indexOf(first) : 0
-  await openMedia(start < 0 ? [first] : paths, { start: Math.max(0, start) })
+  const all = (alone.length ? alone : films).sort((a, b) => inOrder(a.to, b.to))
+  const paths = all.map(({ from }) => from)
+  const start = first ? paths.indexOf(first) : firstFilm(all)
+  await open(start < 0 ? [first] : paths, { start: Math.max(0, start) })
 }
 
 /** Plays files from Finder. There is no page to show a problem on, so the Mac does. */
-const playFiles = files => openMedia(files).catch(err => dialog.showErrorBox('That can’t be played', err.message))
+const playFiles = files => openMedia(files).catch(err => dialog.showErrorBox('That can’t be played', plainly(err)))
 
 // ---------------------------------------------------------------------------
 // What the page may ask for

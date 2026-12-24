@@ -5,7 +5,7 @@
 const COMMAND = 'CmdOrCtrl'
 
 /** `send(name, value)` passes a choice on. Ids start with "player-" so the
- *  items can be greyed out while another window is in front. */
+ *  items can be greyed out while another window is in front, all but Open Media. */
 export function playerMenu (send) {
   const line = { type: 'separator' }
   const item = (label, name, { key, value, ...more } = {}) => ({
@@ -51,7 +51,7 @@ export function playerMenu (send) {
       item('Shuffle', 'shuffle'),
       item('Record', 'record', { key: `Shift+${COMMAND}+R` }),
       line,
-      item('Open Media…', 'open', { key: `Shift+${COMMAND}+O` }),
+      item('Open Media…', 'open', { key: `Shift+${COMMAND}+O`, enabled: true }), // Also without a player.,
       item('Playlist', 'playlist', { key: `Shift+${COMMAND}+P` }),
       item('Media Information', 'info', { key: `${COMMAND}+I` }),
       item('Close at the End', 'quitAtEnd')

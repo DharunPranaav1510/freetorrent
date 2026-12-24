@@ -158,6 +158,7 @@ export class Deck extends EventTarget {
 
   async replace (items, { start = 0, play = true } = {}) {
     this.keepPlace()
+    this.#endRecording()
     this.list.replace(items)
     if (this.list.shuffle) this.list.mix(items[start]?.id)
     this.emit('list')
@@ -175,6 +176,7 @@ export class Deck extends EventTarget {
 
   async open (id, { at, play = true } = {}) {
     if (this.item && this.item.id !== id) this.keepPlace()
+    this.#endRecording()
     this.list.current = id
     const { item } = this
     const resume = this.prefs.resume && at === undefined && item.resume > 0 ? item.resume : 0
@@ -232,6 +234,7 @@ export class Deck extends EventTarget {
     this.finished = true
     this.target = null
     this.keepPlace()
+    this.#endRecording()
     const next = this.list.after()
     if (next === this.item?.id) {
       this.go(0)
@@ -253,6 +256,7 @@ export class Deck extends EventTarget {
 
   clear () {
     this.keepPlace()
+    this.#endRecording()
     this.list.replace([])
     this.emit('list')
     this.#close()
@@ -517,6 +521,9 @@ export class Deck extends EventTarget {
     const name = await ask('snapshot', id, at, await this.picture.snapshot())
     this.emit('saved', { icon: 'camera', text: `Saved ${name}`, show: 'showSnapshot' })
   }
+
+  /** What was recorded so far is kept when the file ends or another one comes. */
+  #endRecording () { if (this.recordFrom !== null) this.act('record') }
 
   async record () {
     if (!this.item) return
