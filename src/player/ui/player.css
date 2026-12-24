@@ -72,10 +72,10 @@
 
 /* The film ---------------------------------------------------------------- */
 
-.screen { position: absolute; inset: 0; overflow: hidden; }
+.screen { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
 /* Beside an open panel the film gets smaller. views.js makes it glide there. */
 .stage { position: absolute; inset: 0 var(--side) 0 0; overflow: hidden; }
-.stage.away { visibility: hidden; }
+.stage.away { z-index: 1; visibility: hidden; }
 .stage.opening { opacity: 0; }
 /* The small picture over the seek bar goes in front of the subtitles. */
 .stage > div:last-of-type { transition: opacity var(--quick); }

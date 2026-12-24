@@ -59,6 +59,21 @@ macOS keeps the name of your Wi-Fi private, so Undertow recognises your router i
 
 Downloading always sends small messages, such as asking for the next piece. Some downloads can be slower away from home, because people prefer those who send something back.
 
+## Watch and listen
+
+Press Play next to a finished film or song, or the film button on its row. Undertow opens a player window of its own, and what else is in that torrent comes next. You can also use Playback, Open Media (⇧⌘O), drop files on the player, or right-click a file in Finder and choose Open With.
+
+It plays what [FFmpeg](https://ffmpeg.org) can read, which is nearly everything: MKV, MP4, AVI, WMV, WebM, MP3, FLAC and many more. Your Mac's own video chip does the work where it can.
+
+- **Playing:** speed, jumps, single frames, chapters, bookmarks, repeating a part, playlists, and carrying on where you stopped.
+- **Sound:** sound tracks, volume up to 200%, a 10-band equaliser with presets, compressor, room, even loudness, karaoke, headphones, pitch, balance, speakers, and moving the sound earlier or later.
+- **Picture:** brightness, contrast, colour, sharpness, effects, shape, crop, zoom, turning, deinterlacing, snapshots, and recording a part.
+- **Subtitles:** in the film or in a file next to it, with their own size, place, colours and timing.
+
+Press `?` in the player for all its keys. Snapshots go to Pictures, in a folder called "Undertow", and recordings to Movies. The colours follow the picture; the switch for that is in the panel, under Picture.
+
+`npm run build` downloads FFmpeg by itself (about 60 MB) and checks that it is exactly the copy Undertow was made with. With `npm start`, run `node scripts/get-ffmpeg.js` once first. FFmpeg is a separate program with its own licence, the GPL. The licence and links to its source are in `assets/ffmpeg-licence.txt`, and inside the app.
+
 ## Upload to OneDrive
 
 Press the cloud button on a finished torrent, or right-click it and choose "Upload to OneDrive". Undertow puts a copy in a folder called "Undertow" in your OneDrive, and Microsoft's OneDrive app uploads it.
@@ -116,6 +131,8 @@ This opens a page in your browser with every colour, button, dialog and screen, 
 | `src/download-log.js` | The anonymous log |
 | `src/network.js` | Recognises your home Wi-Fi |
 | `src/onedrive.js` | Copies finished downloads to OneDrive |
+| `src/player/` | The player: `main.js` is its window and files, `ffmpeg.js` runs FFmpeg, `ui/` is what you see |
+| `scripts/get-ffmpeg.js` | Downloads FFmpeg for the player |
 | `src/preload.cjs` | The only bridge between the window and the app |
 | `src/ui/` | What you see. `theme.css` and `kit.js` hold the look and parts every window shares, `format.js` turns numbers into words |
 | `scripts/build.js` | Makes `Undertow.app` |
@@ -132,5 +149,7 @@ Undertow keeps its list in `~/Library/Application Support/Undertow`. If the list
 - **Other people in a torrent can see your IP address.** That is how torrents work.
 - It connects over TCP only, with no uTP or WebRTC peers.
 - v2-only torrents don't open. Hybrid ones do.
+- The player doesn't open discs, internet streams or copy-protected files, and can't cast to a TV. Dolby Vision films without an ordinary version inside (profile 5) show wrong colours.
+- A download has to be finished before you can play it.
 - `npm audit` reports a problem in the `ip` package. Only a tracker server uses the affected code, and the app never runs one.
 - It is always light, even if your Mac is in dark mode.

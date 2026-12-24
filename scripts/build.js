@@ -9,13 +9,17 @@ import { packager } from '@electron/packager'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const LEAVE_OUT = [
-  /^\/(test|scripts|stubs|assets|design|dist)(\/|$)/,
+  /^\/(test|scripts|stubs|assets|design|dist|vendor)(\/|$)/,
   /^\/\.(?!$)/, // .git, .gitignore, .npmrc
   /^\/package-lock\.json$/,
   /\/prebuilds(\/|$)/,
   /\.node$/,
   /\.(md|markdown)$/i
 ]
+
+// FFmpeg reads the films and music for the player.
+const FFMPEG = path.join(root, 'vendor', 'ffmpeg', 'darwin-arm64')
+execFileSync(process.execPath, [path.join(root, 'scripts', 'get-ffmpeg.js')], { stdio: 'inherit' })
 
 const [folder] = await packager({
   dir: root,
@@ -44,8 +48,22 @@ const [folder] = await packager({
       // "Alternate" means Undertow is offered, but doesn't take over from another app.
       LSHandlerRank: 'Alternate',
       LSItemContentTypes: ['org.bittorrent.torrent']
+    }, {
+      CFBundleTypeName: 'Film or music',
+      CFBundleTypeRole: 'Viewer',
+      LSHandlerRank: 'Alternate',
+      LSItemContentTypes: ['public.movie', 'public.audio', 'org.matroska.mkv', 'org.webmproject.webm', 'org.xiph.flac']
     }],
-    UTImportedTypeDeclarations: [{
+    UTImportedTypeDeclarations: [...[
+      ['org.matroska.mkv', 'Matroska film', 'public.movie', 'mkv'],
+      ['org.webmproject.webm', 'WebM film', 'public.movie', 'webm'],
+      ['org.xiph.flac', 'FLAC audio', 'public.audio', 'flac']
+    ].map(([id, name, kind, extension]) => ({
+      UTTypeIdentifier: id,
+      UTTypeDescription: name,
+      UTTypeConformsTo: [kind],
+      UTTypeTagSpecification: { 'public.filename-extension': [extension] }
+    })), {
       UTTypeIdentifier: 'org.bittorrent.torrent',
       UTTypeDescription: 'Torrent file',
       UTTypeConformsTo: ['public.data'],
@@ -59,10 +77,14 @@ const [folder] = await packager({
 
 const bundle = path.join(folder, 'Undertow.app')
 await fs.access(bundle)
+await fs.cp(FFMPEG, path.join(bundle, 'Contents', 'Resources', 'ffmpeg'), { recursive: true })
 
 if (process.platform === 'darwin') {
   // Finder and iCloud can add notes to files that make signing fail.
   execFileSync('xattr', ['-cr', bundle], { stdio: 'inherit' })
+  for (const tool of ['ffmpeg', 'ffprobe']) {
+    execFileSync('codesign', ['--force', '--sign', '-', path.join(bundle, 'Contents', 'Resources', 'ffmpeg', tool)], { stdio: 'inherit' })
+  }
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', bundle], { stdio: 'inherit' })
   execFileSync('codesign', ['--verify', '--deep', '--strict', bundle], { stdio: 'inherit' })
   console.log('Signed for this Mac.')
