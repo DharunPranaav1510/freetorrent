@@ -97,7 +97,6 @@ const sameName = name => name.normalize('NFC').toLowerCase()
 
 /** Makes one file or folder name safe. Returns '' if nothing usable is left. */
 export function cleanName (raw) {
-  // eslint-disable-next-line no-control-regex
   const name = String(raw).toWellFormed().replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]/g, '').trim()
   if (name === '.' || name === '..') return ''
   return shorten(name)
@@ -828,29 +827,32 @@ export class Engine extends EventEmitter {
     const rt = rec.rt
     if (this.closing) rt.on = false
     if (rt.run && (!rt.on || rt.restart)) rt.run.stop.abort()
-    rt.loop ??= this._loop(rec).finally(() => {
-      rt.loop = null
-      rt.measured = null
-      this.emit('change')
-    })
+    rt.loop ??= this._loop(rec)
     return rt.loop
   }
 
   async _loop (rec) {
     const rt = rec.rt
     await null // Let the caller finish what it was changing first.
-    for (;;) {
-      if (rt.run && (!rt.on || rt.restart)) {
-        await this._stop(rec)
-      } else if (!rt.run && rt.on) {
-        rt.restart = false
-        await this._start(rec)
-      } else if (!rt.run && rt.restart) {
-        rt.restart = false
-        await this._settleStopped(rec)
-      } else {
-        return
+    try {
+      for (;;) {
+        if (rt.run && (!rt.on || rt.restart)) {
+          await this._stop(rec)
+        } else if (!rt.run && rt.on) {
+          rt.restart = false
+          await this._start(rec)
+        } else if (!rt.run && rt.restart) {
+          rt.restart = false
+          await this._settleStopped(rec)
+        } else {
+          return
+        }
       }
+    } finally {
+      // Cleared at once, so a change made right now begins a new loop.
+      rt.loop = null
+      rt.measured = null
+      this.emit('change')
     }
   }
 
@@ -882,7 +884,7 @@ export class Engine extends EventEmitter {
       rt.measured = null
       this.emit('change')
 
-      if (!rec.finished || rec.placed) await requireDir(rec.dir)
+      await requireDir(rec.dir)
       if (rec.finished) await this._requireFinishedFiles(rec)
       else await fs.access(rec.dir, fs.constants.W_OK)
       await this._place(rec)
@@ -960,13 +962,19 @@ export class Engine extends EventEmitter {
     })
     torrent.on('warning', err => this._log(`${rec.name}: ${err.message}`))
     torrent.on('peer', peer => { if (typeof peer === 'string' && rt.peers.size < 200) rt.peers.add(peer) })
-    torrent.on('wire', () => { if (current()) this.emit('change') })
-    torrent.on('upload', bytes => {
-      rec.uploaded += bytes
-      if (current() && rec.finished && rec.share === 'auto' && this._shared(rec)) {
-        this._schedule()
-        this._changed()
-      }
+    torrent.on('wire', wire => {
+      if (current()) this.emit('change')
+      // Counted here because the torrent's own total includes handshakes.
+      wire.on('upload', bytes => {
+        rec.uploaded += bytes
+        if (run.enough || !current() || !rec.finished || rec.share !== 'auto' || !this._shared(rec)) return
+        // These bytes are only on their way out, so give them time to arrive.
+        run.enough = setTimeout(() => {
+          if (!current()) return
+          this._schedule()
+          this._changed()
+        }, 1500)
+      })
     })
     torrent.on('ready', () => {
       if (!current()) return
@@ -1228,6 +1236,8 @@ export class Engine extends EventEmitter {
         size,
         have,
         map,
+        uploaded: rec.uploaded,
+        goal: rec.share === 'forever' || this.settings.ratio < 0 ? null : Math.round(this.settings.ratio * size),
         down: live ? torrent.downloadSpeed : 0,
         up: live ? torrent.uploadSpeed : 0,
         peers: live ? torrent.numPeers : 0

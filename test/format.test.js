@@ -1,0 +1,66 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { barLevel, percent, progress, shortPath, size, speed, status, timeLeft } from '../src/ui/format.js'
+
+test('20. sizes use decimal units', () => {
+  assert.equal(size(0), '0 bytes')
+  assert.equal(size(1), '1 byte')
+  assert.equal(size(999), '999 bytes')
+  assert.equal(size(1000), '1 KB')
+  assert.equal(size(995_000), '995 KB')
+  assert.equal(size(999_999), '1.0 MB')
+  assert.equal(size(4_300_000), '4.3 MB')
+  assert.equal(size(43_000_000), '43 MB')
+  assert.equal(size(60e9), '60 GB')
+  assert.equal(size(2.5e12), '2.5 TB')
+  assert.equal(size(NaN), '0 bytes')
+})
+
+test('20. percentages never say 100% early', () => {
+  assert.equal(percent(4.3, 9), '47%')
+  assert.equal(percent(999_999, 1_000_000), '99%')
+  assert.equal(percent(5, 5), '100%')
+  assert.equal(percent(0, 0), '0%')
+})
+
+test('20. slow speeds are hidden', () => {
+  assert.equal(speed(1000), '')
+  assert.equal(speed(1600), '2 KB/s')
+  assert.equal(speed(995_000), '995 KB/s')
+})
+
+test('20. times read naturally', () => {
+  assert.equal(timeLeft(0.2), '1 sec left')
+  assert.equal(timeLeft(40), '40 sec left')
+  assert.equal(timeLeft(59.8), '1 min left')
+  assert.equal(timeLeft(720), '12 min left')
+  assert.equal(timeLeft(3600), '1 hr left')
+  assert.equal(timeLeft(3900), '1 hr 5 min left')
+  assert.equal(timeLeft(86_400), '1 day left')
+  assert.equal(timeLeft(1e9), 'more than 99 days left')
+  assert.equal(timeLeft(Infinity), '')
+  assert.equal(timeLeft(null), '')
+})
+
+test('20. every status has its own words', () => {
+  const row = { peers: 3, left: 720, uploaded: 340e6, goal: 821e6, error: 'Oh no.' }
+  const say = (name, extra) => status({ ...row, status: name, ...extra })
+  assert.equal(say('downloading'), 'Downloading from 3 peers, 12 min left')
+  assert.equal(say('downloading', { peers: 1, left: null }), 'Downloading from 1 peer')
+  assert.equal(say('sharing'), 'Sharing with 3 peers, sent back 340 MB of 821 MB')
+  assert.equal(say('sharing', { peers: 0, goal: null }), 'Ready to share, sent back 340 MB')
+  assert.equal(say('error'), 'Oh no.')
+  const all = ['finding', 'checking', 'queued', 'looking', 'downloading', 'sharing', 'paused', 'done', 'error'].map(name => say(name))
+  assert.equal(new Set(all.filter(Boolean)).size, 9)
+})
+
+test('20. progress, bars and folders', () => {
+  assert.equal(progress({ size: 9e6, have: 4.3e6 }), '4.3 MB of 9.0 MB, 47%')
+  assert.equal(progress({ size: 9e6, have: 9e6 }), '9.0 MB')
+  assert.equal(progress({ size: 0, have: 0 }), '')
+  assert.equal(barLevel({ status: 'downloading', size: 10, have: 4 }), 0.4)
+  assert.equal(barLevel({ status: 'sharing', uploaded: 5, goal: 10, size: 10, have: 10 }), 0.5)
+  assert.equal(barLevel({ status: 'sharing', uploaded: 5, goal: null }), 1)
+  assert.equal(shortPath('/Users/me/Downloads', '/Users/me'), '~/Downloads')
+  assert.equal(shortPath('/Users/meg/Downloads', '/Users/me'), '/Users/meg/Downloads')
+})
