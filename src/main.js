@@ -1,10 +1,11 @@
 // The Mac side of Undertow: the window, menus, Dock, notifications, Finder,
 // links from browsers and the Trash. Torrents themselves are in engine.js.
 
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, powerSaveBlocker, session, shell, utilityProcess } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, powerSaveBlocker, session, shell, utilityProcess } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { addresses, currentNetwork } from './network.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PAGE = path.join(HERE, 'ui', 'index.html')
@@ -56,6 +57,7 @@ const engine = {
   heard (message) {
     if (message.type === 'ready') {
       this.ready = true
+      place.tell()
       this.steady = setTimeout(() => { this.restarts = 0 }, 10 * 60 * 1000)
       for (const { data } of this.queue.splice(0)) this.child.postMessage(data)
     } else if (message.type === 'reply') {
@@ -104,6 +106,66 @@ const engine = {
       if (this.ready) this.child.postMessage(data)
       else this.queue.push({ data })
     })
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Where the Mac is: which Wi-Fi, and whether it is plugged in
+
+const place = {
+  network: null,
+  power: false,
+  seen: '',
+  checks: 0,
+
+  start () {
+    const power = () => {
+      this.power = !powerMonitor.isOnBatteryPower()
+      this.tell()
+    }
+    powerMonitor.on('on-ac', power)
+    powerMonitor.on('on-battery', power)
+    powerMonitor.on('suspend', () => this.leave()) // It may wake up somewhere else.
+    powerMonitor.on('resume', () => { power(); this.look() })
+    power()
+    this.look()
+    // Notices another network within two seconds, and checks properly every 30.
+    let beat = 0
+    setInterval(() => {
+      if (!powerMonitor.isOnBatteryPower() !== this.power) power()
+      if (addresses() !== this.seen) {
+        beat = 0
+        this.leave()
+        this.look()
+      } else if (++beat % 15 === 0 || (!this.network && beat < 6)) {
+        this.look()
+      }
+    }, 2000)
+  },
+
+  /** Send nothing until the network is known again. */
+  leave () {
+    this.checks++
+    this.network = null
+    this.tell()
+  },
+
+  async look () {
+    const check = ++this.checks
+    const seen = addresses()
+    const network = await currentNetwork()
+    if (check !== this.checks) return this.network
+    this.seen = seen
+    this.network = addresses() === seen ? network : null
+    this.tell()
+    return this.network
+  },
+
+  tell () {
+    const now = JSON.stringify([this.network, this.power, engine.child?.pid])
+    if (!engine.ready || now === this.told) return
+    this.told = now
+    engine.call('setPlace', { network: this.network, power: this.power }).catch(() => { this.told = null })
   }
 }
 
@@ -222,6 +284,11 @@ const commands = {
     check(changes && typeof changes === 'object')
     if (changes.dir !== undefined) checkDir(changes.dir)
     return engine.call('setSettings', changes)
+  },
+  async setHome () {
+    const home = await place.look()
+    if (!home) throw new AppError('Undertow can’t tell which Wi-Fi this is. Connect to your home Wi-Fi and try again.')
+    return engine.call('setSettings', { home })
   },
   async openFile (id, index) {
     check(isId(id) && Number.isInteger(index))
@@ -441,6 +508,7 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.themeSource = 'light' // Undertow has a light look only, for now.
     buildMenu()
     engine.start()
+    place.start()
     openWindow()
     openArguments(process.argv.slice(1))
   })

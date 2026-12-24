@@ -45,6 +45,20 @@ npm run build
 open dist/Undertow-darwin-arm64
 ```
 
+## When it sends to others
+
+Undertow sends pieces of your torrents to other people only when all three are true:
+
+- Undertow is open. Closing the window keeps it open in the background. ⌘Q stops it.
+- Your Mac is plugged in.
+- You are on your home Wi-Fi. Set it once: at home, open Settings and press "Use this Wi-Fi".
+
+This also holds while something is downloading. Until you set your home Wi-Fi, nothing is sent. Finished torrents say "Downloaded" and start sharing by themselves when all three are true, until the limit under "Sharing".
+
+macOS keeps the name of your Wi-Fi private, so Undertow recognises your router instead. If you get a new router, press "Use this Wi-Fi" again. To send everywhere, switch off "Only send to others at home".
+
+Downloading always sends small messages, such as asking for the next piece. Some downloads can be slower away from home, because people prefer those who send something back.
+
 ## Shortcuts
 
 | Keys | What they do |
@@ -71,6 +85,7 @@ This takes about a minute. The tests send real torrents from one part of your co
 | `src/engine.js` | All the torrent work |
 | `src/engine-host.js` | Runs the engine separately, so the window never freezes |
 | `src/main.js` | Window, menus, Dock, notifications, Finder, browser links, Trash |
+| `src/network.js` | Recognises your home Wi-Fi |
 | `src/preload.cjs` | The only bridge between the window and the app |
 | `src/ui/` | What you see. `format.js` turns numbers into words |
 | `scripts/build.js` | Makes `Undertow.app` |

@@ -63,7 +63,7 @@ export function plainCode (err) {
 // Settings
 
 export function defaultSettings (defaultDir) {
-  return { dir: defaultDir, downLimit: 0, upLimit: 0, maxActive: 4, ratio: 1, router: true, awake: true }
+  return { dir: defaultDir, downLimit: 0, upLimit: 0, maxActive: 4, ratio: 1, router: true, awake: true, careful: true, home: null }
 }
 
 /** Returns a complete, safe set of settings, whatever it is given. */
@@ -83,7 +83,10 @@ export function cleanSettings (input, defaultDir) {
     maxActive: Math.round(number(from.maxActive, safe.maxActive, 1, 20)),
     ratio: ratio < 0 ? -1 : ratio,
     router: typeof from.router === 'boolean' ? from.router : safe.router,
-    awake: typeof from.awake === 'boolean' ? from.awake : safe.awake
+    awake: typeof from.awake === 'boolean' ? from.awake : safe.awake,
+    // Send to other people only on the home network and plugged in.
+    careful: typeof from.careful === 'boolean' ? from.careful : safe.careful,
+    home: typeof from.home === 'string' && /^[\w.:-]{1,64}$/.test(from.home) ? from.home : safe.home
   }
 }
 
@@ -410,6 +413,7 @@ export class Engine extends EventEmitter {
     this.defaultDir = defaultDir
     this.clientOptions = client
     this.settings = defaultSettings(defaultDir)
+    this.place = { network: null, power: false } // Until main.js says otherwise, send nothing.
     this.records = [] // Oldest first.
     this.previews = new Map()
     this.stateFile = path.join(home, 'state.json')
@@ -816,6 +820,47 @@ export class Engine extends EventEmitter {
 
   // --- Running -------------------------------------------------------------
 
+  /** Why nothing may be sent right now, or null if it may. */
+  _held () {
+    const { careful, home } = this.settings
+    if (!careful) return null
+    if (!home) return 'setup'
+    const away = this.place.network !== home
+    if (away) return this.place.power ? 'network' : 'both'
+    return this.place.power ? null : 'power'
+  }
+
+  /** Told by main.js at the start and whenever the network or the power changes. */
+  async setPlace ({ network, power }) {
+    this.place = { network: typeof network === 'string' ? network : null, power: power === true }
+    this._applyHold()
+    this._schedule()
+    this.emit('change')
+  }
+
+  /** Stops sending to everyone at once. */
+  _applyHold () {
+    if (!this._held()) return
+    for (const torrent of this.client?.torrents || []) {
+      for (const wire of [...torrent.wires]) {
+        // Anyone being sent to may have data queued, which only hanging up stops.
+        if (!wire.amChoking && wire.peerInterested) wire.destroy()
+        else wire.choke()
+      }
+    }
+  }
+
+  /** While sending is held, nobody is let in and every request is turned down. */
+  _guardWire (wire) {
+    const { unchoke, piece } = wire
+    if (this._held()) wire.choke()
+    wire.unchoke = () => { if (!this._held()) unchoke.call(wire) }
+    wire.piece = (index, offset, buffer) => {
+      if (!this._held()) piece.call(wire, index, offset, buffer)
+      else if (wire.hasFast) wire.reject(index, offset, buffer.length)
+    }
+  }
+
   _shared (rec) {
     if (this.settings.ratio < 0) return false
     return this.settings.ratio === 0 || rec.uploaded >= this.settings.ratio * wantedSize(rec)
@@ -828,7 +873,7 @@ export class Engine extends EventEmitter {
       let on = !this.closing && this.client && !rec.removed && !rec.paused && !rec.error
       if (on && rec.finished) {
         if (rec.share === 'auto' && this._shared(rec)) rec.share = 'stopped'
-        on = rec.share !== 'stopped'
+        on = rec.share !== 'stopped' && !this._held()
       } else if (on) {
         on = slots > 0
         slots--
@@ -981,6 +1026,7 @@ export class Engine extends EventEmitter {
     torrent.on('warning', err => this._log(`${rec.name}: ${err.message}`))
     torrent.on('peer', peer => { if (typeof peer === 'string' && rt.peers.size < 200) rt.peers.add(peer) })
     torrent.on('wire', wire => {
+      this._guardWire(wire)
       if (current()) this.emit('change')
       // Counted here because the torrent's own total includes handshakes.
       wire.on('upload', bytes => {
@@ -1202,6 +1248,7 @@ export class Engine extends EventEmitter {
     const limit = kb => kb ? kb * 1000 : -1
     this.client?.throttleDownload(limit(this.settings.downLimit))
     this.client?.throttleUpload(limit(this.settings.upLimit))
+    this._applyHold()
     this._schedule()
     await this._changed()
     return this.settings
@@ -1234,7 +1281,7 @@ export class Engine extends EventEmitter {
   status (rec) {
     if (rec.error) return 'error'
     if (rec.paused) return 'paused'
-    if (rec.finished && rec.share === 'stopped') return 'done'
+    if (rec.finished && (rec.share === 'stopped' || this._held())) return 'done'
     const run = rec.rt.run
     if (!run || !rec.rt.on) return rec.finished || rec.rt.on ? 'checking' : 'queued'
     if (run.phase !== 'running') return run.phase
@@ -1273,6 +1320,7 @@ export class Engine extends EventEmitter {
         down: live && !rec.finished ? torrent.downloadSpeed : 0,
         up: live ? torrent.uploadSpeed : 0,
         peers: live ? torrent.numPeers : 0,
+        held: rec.finished && rec.share === 'stopped' ? null : this._held(),
         swarm: live ? swarm(rec.rt.run) : null
       }
       row.left = status === 'downloading' && row.down > 1000 ? (size - have) / row.down : null
@@ -1299,7 +1347,7 @@ export class Engine extends EventEmitter {
         }])
       }
     }
-    return { list, down, up, settings: { ...this.settings }, open }
+    return { list, down, up, settings: { ...this.settings }, atHome: Boolean(this.settings.home) && this.place.network === this.settings.home, online: this.place.network !== null, open }
   }
 }
 

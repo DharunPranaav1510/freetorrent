@@ -1,7 +1,7 @@
 // Everything in the window. Names from torrents only ever reach the page as
 // text, never as HTML.
 
-import { barLevel, connected, FILTERS, matches, progress, ratio, shortPath, size, speed, status } from './format.js'
+import { barLevel, connected, FILTERS, matches, progress, ratio, sending, shortPath, size, speed, status } from './format.js'
 
 const $ = id => document.getElementById(id)
 const MAX_TORRENT_FILE = 50 * 1000 * 1000
@@ -227,6 +227,7 @@ const MARKS = { downloading: 'down', sharing: 'up', done: 'tick', paused: 'pause
 function mainAction (row) {
   if (row.status === 'error') return { icon: 'retry', label: 'Try again', command: 'resume' }
   if (row.status === 'paused') return { icon: 'play', label: 'Resume', command: 'resume' }
+  if (row.status === 'done' && row.held) return { icon: 'pause', label: 'Pause sharing', command: 'pause' }
   if (row.status === 'done') return { icon: 'play', label: 'Share again', command: 'resume' }
   return { icon: 'pause', label: 'Pause', command: 'pause' }
 }
@@ -269,7 +270,7 @@ function makeRow (id) {
       if (before && MARKS[before.status] !== MARKS[row.status]) pop(mark.firstChild)
       bar.hidden = row.status === 'done'
     }
-    if (before?.status !== row.status || before.name !== row.name) {
+    if (before?.status !== row.status || before.name !== row.name || before.held !== row.held) {
       const action = mainAction(row)
       setText(label, row.name)
       label.title = row.name
@@ -425,7 +426,7 @@ function makeDetails (id) {
       leechers.show(who && connected(who.leechers, who.allLeechers))
       uploaded.show(size(row.uploaded))
       shared.show(ratio(row))
-      setText(saved, open.files ? `Saved in ${shortPath(open.dir, home)}` : 'The files will show here once the list arrives.')
+      setText(saved, open.files ? [`Saved in ${shortPath(open.dir, home)}.`, row.finished ? '' : sending(row.held)].filter(Boolean).join(' ') : 'The files will show here once the list arrives.')
       const past = history.get(id)
       const best = past ? Math.max(...past.down, ...past.up) : 0
       speeds.hidden = best <= 1000
@@ -792,6 +793,8 @@ async function confirmDialog (preview) {
   if (rows.has(justAdded) || state.list.some(row => row.id === justAdded)) reveal(justAdded)
 }
 
+let settingsChanged = () => {} // Keeps the open Settings dialog up to date.
+
 function settingsDialog () {
   const now = state.settings
   return showDialog('settings', close => {
@@ -845,6 +848,29 @@ function settingsDialog () {
     }
     lookAtMagnets()
 
+    const homeNote = h('small')
+    const setHome = button('Use this Wi-Fi', {
+      onclick: async () => {
+        try {
+          await ask('setHome')
+          problem.replaceChildren()
+        } catch (err) {
+          problem.replaceChildren(notice(err.message))
+        }
+      }
+    })
+    const homeRow = h('div', { class: 'setting' }, h('div', {}, 'Home Wi-Fi', homeNote), setHome)
+    settingsChanged = () => {
+      const { settings, atHome, online } = state
+      homeRow.hidden = !settings.careful
+      setHome.hidden = atHome
+      setHome.disabled = !online
+      setText(homeNote, !online
+        ? 'Not connected to a network right now'
+        : atHome ? 'You’re on it now' : settings.home ? 'You’re on a different network' : 'Not set, so nothing is sent yet')
+    }
+    settingsChanged()
+
     return [
       h('div', { class: 'dialog-body' },
         h('h2', {}, 'Settings'),
@@ -854,6 +880,8 @@ function settingsDialog () {
           line('Upload limit', number('upLimit', 10_000_000), { note: '0 means no limit', unit: 'KB/s' }),
           line('Downloads at once', number('maxActive', 20, 1), { unit: '' })),
         h('div', { class: 'group' },
+          line('Only send to others at home', toggle('careful'), { note: 'On home Wi-Fi and plugged in, while Undertow is open' }),
+          homeRow,
           line('Sharing', sharing),
           line('Ask the router to open ports', toggle('router'), { note: 'Takes effect after reopening Undertow' })),
         h('div', { class: 'group' },
@@ -1022,6 +1050,7 @@ window.undertow.listen(message => {
     if (openId && state.open?.id !== openId) ask('open', openId).catch(() => {})
     if (justAdded && rows.has(justAdded)) justAdded = null
     else if (justAdded && state.list.some(row => row.id === justAdded)) reveal(justAdded)
+    settingsChanged()
     if (first) workThrough()
   } else if (message.type === 'add') {
     add(...message.items)

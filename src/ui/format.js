@@ -53,6 +53,20 @@ export function ratio (row) {
   return row.size ? (Math.floor(row.uploaded / row.size * 100) / 100).toFixed(2) : '0.00'
 }
 
+/** Why a finished torrent isn't being shared yet. */
+const HELD = {
+  setup: 'Set your home Wi-Fi in Settings to share it',
+  network: 'Shares when you’re on home Wi-Fi',
+  power: 'Shares when your Mac is plugged in',
+  both: 'Shares when you’re on home Wi-Fi and plugged in'
+}
+
+/** The same for a download that is still going. */
+export function sending (held) {
+  if (!held) return ''
+  return `Not sending to others ${held === 'setup' ? 'until you set your home Wi-Fi in Settings' : 'until you’re on home Wi-Fi and plugged in'}.`
+}
+
 /** The left half of a row's line of text. */
 export function status (row) {
   switch (row.status) {
@@ -73,7 +87,7 @@ export function status (row) {
       return `${who}, sent back ${size(row.uploaded)}${row.goal ? ` of ${size(row.goal)}` : ''}`
     }
     case 'paused': return 'Paused'
-    case 'done': return 'Downloaded'
+    case 'done': return row.held ? `Downloaded. ${HELD[row.held]}` : 'Downloaded'
     case 'error': return row.error
     default: return ''
   }

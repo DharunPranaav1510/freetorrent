@@ -110,7 +110,7 @@ async function open (home, dir, settings) {
 async function fresh (settings) {
   const home = await tempDir('home')
   const dir = await tempDir('downloads')
-  return { home, dir, engine: await open(home, dir, settings) }
+  return { home, dir, engine: await open(home, dir, { careful: false, ...settings }) }
 }
 
 const row = (engine, id) => engine.snapshot().list.find(r => r.id === id)
@@ -566,6 +566,66 @@ test('16. sharing stops at the ratio', async () => {
   assert.equal(row(engine, id).status, 'paused')
 })
 
+const HOME = { network: 'aa:bb:cc', power: true }
+
+test('16b. finished downloads share only at home and plugged in', async () => {
+  const torrent = await makeTorrent('Home', { 'a.bin': randomBytes(900 * KB) })
+  const sender = await send(torrent)
+  const { engine, home, dir } = await fresh({ careful: true, ratio: -1 })
+  const id = await add(engine, torrent)
+  await isFinished(engine, id)
+  assert.equal(row(engine, id).status, 'done')
+  assert.equal(row(engine, id).held, 'setup', 'nothing is sent before a home is chosen')
+  await stopSender(sender.client)
+
+  const other = await fresh({ ratio: 0 })
+  await add(other.engine, torrent)
+  await engine.setSettings({ home: HOME.network, upLimit: 200 })
+  for (const [place, held] of [[{ network: 'other', power: true }, 'network'], [{ network: HOME.network, power: false }, 'power'], [{ network: null, power: false }, 'both']]) {
+    await engine.setPlace(place)
+    assert.equal(row(engine, id).status, 'done')
+    assert.equal(row(engine, id).held, held)
+  }
+  await sleep(500)
+  assert.equal(engine.client.torrents.length, 0, 'not even connected')
+  assert.equal(row(other.engine, id).have, 0)
+
+  await engine.setPlace(HOME)
+  await until(() => row(other.engine, id).have > 100 * KB, 'sharing at home')
+  await engine.setPlace({ ...HOME, power: false })
+  const sent = engine.records[0].uploaded
+  await sleep(700)
+  assert.equal(engine.records[0].uploaded, sent, 'pulling the plug stops it straight away')
+  assert.ok(!row(other.engine, id).finished)
+  await engine.close()
+
+  const again = await open(home, dir)
+  assert.equal(row(again, id).status, 'done', 'nothing is sent after reopening until the place is known')
+  await again.setPlace(HOME)
+  await isFinished(other.engine, id)
+})
+
+test('16c. nothing is sent during a download either, away from home', async () => {
+  const torrent = await makeTorrent('Away', { 'a.bin': randomBytes(6000 * KB) })
+  await send(torrent, { uploadLimit: 400 * KB })
+  const one = await fresh({ careful: true, home: HOME.network })
+  const two = await fresh()
+  const id = await add(one.engine, torrent)
+  await until(() => row(one.engine, id).have > 600 * KB, 'a head start')
+  await add(two.engine, torrent)
+  await until(() => row(two.engine, id).swarm?.leechers === 1, 'the two to meet')
+  const before = row(one.engine, id).have
+  await sleep(3000)
+  assert.equal(one.engine.records[0].uploaded, 0)
+  assert.ok(row(one.engine, id).have > before, 'the download itself carries on')
+  await one.engine.setPlace(HOME)
+  await until(() => one.engine.records[0].uploaded > 0, 'sending at home', 20_000)
+  await one.engine.setPlace({ ...HOME, network: 'cafe' })
+  const sent = one.engine.records[0].uploaded
+  await sleep(1500)
+  assert.equal(one.engine.records[0].uploaded, sent)
+})
+
 test('17. removing lists only its own files', async () => {
   const torrent = await makeTorrent('Mine', { 'a.bin': randomBytes(30 * KB), 'in/b.bin': randomBytes(30 * KB), 'in/deep/c.bin': randomBytes(30 * KB) })
   await send(torrent)
@@ -665,7 +725,7 @@ test('19b. a missing folder is never created again', async () => {
 test('20. settings stay in range', () => {
   const clean = input => cleanSettings(input, '/Users/me/Downloads')
   const safe = clean({})
-  assert.deepEqual(safe, { dir: '/Users/me/Downloads', downLimit: 0, upLimit: 0, maxActive: 4, ratio: 1, router: true, awake: true })
+  assert.deepEqual(safe, { dir: '/Users/me/Downloads', downLimit: 0, upLimit: 0, maxActive: 4, ratio: 1, router: true, awake: true, careful: true, home: null })
   for (const junk of [null, 'x', 7, { maxActive: NaN, ratio: 'lots', downLimit: null, dir: 'relative/path', router: 'yes' }]) assert.deepEqual(clean(junk), safe)
   assert.equal(clean({ maxActive: 0 }).maxActive, 1)
   assert.equal(clean({ maxActive: 999 }).maxActive, 20)
