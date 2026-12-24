@@ -3,6 +3,7 @@
 
 import { barLevel, connected, FILTERS, matches, percent, progress, ratio, sending, shortPath, size, speed, status } from './format.js'
 import { alertBox, BADGE, button, dialogOpen, h, icon, notice, play, pop, setText, showDialog, showMenu, toast, unfold } from './kit.js'
+import { startWave } from './wave.js'
 
 const $ = id => document.getElementById(id)
 const MAX_TORRENT_FILE = 50 * 1000 * 1000
@@ -106,37 +107,6 @@ function drawGraph (canvas, past) {
     pen.strokeStyle = colour('--good')
     pen.stroke()
   }
-}
-
-/** The decoration in an empty window: the piece map as a wave. `rise` goes from 0 to 1. */
-function drawWave (canvas, rise = 1) {
-  const { pen, width, height, colour } = canvasPen(canvas)
-  if (!width) return
-  const [empty, full] = ['--track', '--orange'].map(colour)
-  const step = 11
-  const bar = 7
-  for (let i = 0; i * step + bar <= width; i++) {
-    const here = 1 - (1 - Math.min(1, Math.max(0, rise * 1.8 - i * step / width * 0.8))) ** 3
-    const tall = Math.max(bar, here * height * (0.54 + 0.23 * Math.sin(i / 2.6 - 1) + 0.06 * Math.sin(i * 1.3)))
-    for (const [style, y, length] of [[empty, 0, height], [full, height - tall, tall]]) {
-      pen.fillStyle = style
-      pen.beginPath()
-      pen.roundRect(i * step, y, bar, length, bar / 2)
-      pen.fill()
-    }
-  }
-}
-
-/** The wave fills from left to right when the empty window appears. */
-function raiseWave (canvas) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return drawWave(canvas)
-  const start = performance.now()
-  const frame = now => {
-    const rise = Math.min(1, Math.max(0, now - start) / 900)
-    drawWave(canvas, rise)
-    if (rise < 1 && !$('empty').hidden) requestAnimationFrame(frame)
-  }
-  requestAnimationFrame(frame)
 }
 
 // ---------------------------------------------------------------------------
@@ -460,12 +430,10 @@ function render () {
   up.show(state.up)
   const list = $('list')
   const shown = state.list.filter(row => filter.has(row) && matches(row.name, search))
-  const wasEmpty = $('empty').hidden
   list.hidden = shown.length === 0
   $('empty').hidden = state.list.length > 0
   $('none').hidden = shown.length > 0 || state.list.length === 0
   if (!$('none').hidden) setText($('none'), search.trim() ? `Nothing matches “${search.trim()}”.` : filter.none)
-  if (wasEmpty && !$('empty').hidden) raiseWave($('wave'))
   renderFilters()
 
   const alive = new Set(state.list.map(row => row.id))
@@ -966,6 +934,7 @@ $('tabs').append(...tabs.map(tab => tab.el))
 $('search').prepend(icon('look', 14))
 $('all').addEventListener('click', () => act($('all').textContent === 'Pause all' ? 'pauseAll' : 'resumeAll'))
 $('speeds').append(down, up)
+startWave($('wave'))
 $('add').prepend(icon('plus', 13, 2.2))
 drop.querySelector('.mark').append(icon('down', 26, 2))
 $('add').addEventListener('click', () => command('add'))
