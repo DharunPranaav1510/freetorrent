@@ -2,9 +2,11 @@
 // links from browsers and the Trash. Torrents themselves are in engine.js.
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, powerSaveBlocker, session, shell, utilityProcess } from 'electron'
+import { constants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { AppError, canRun, forPage, fromEngine, isId, isIndex, isIndexes, isText, pageSettings } from './guard.js'
 import { addresses, currentNetwork } from './network.js'
 import { oneDrives, putInOneDrive, wakeOneDrive } from './onedrive.js'
 
@@ -31,12 +33,14 @@ function about () {
   return { app: app.getVersion(), system: `${process.platform === 'darwin' ? 'macOS' : process.platform} ${system} ${process.arch}` }
 }
 
-class AppError extends Error {
-  constructor (message, code) {
-    super(message)
-    this.code = code
-  }
-}
+// If Undertow was started from a Terminal window that has since been closed,
+// there is nowhere left to write to. That is no reason to stop.
+for (const out of [process.stdout, process.stderr]) out.on('error', () => {})
+
+// Without these, macOS shows a window full of code. Downloads run in a process
+// of their own, so they carry on.
+process.on('uncaughtException', err => console.log(`Unexpected error: ${err?.stack || err}`))
+process.on('unhandledRejection', err => console.log(`Unexpected error: ${err?.stack || err}`))
 
 // ---------------------------------------------------------------------------
 // The engine's process
@@ -57,6 +61,7 @@ const engine = {
     })
     this.child = child
     child.on('message', message => this.heard(message))
+    child.on('error', type => console.log(`The engine failed (${type}).`)) // "exit" follows.
     child.once('exit', code => this.stopped(code))
     child.postMessage({ type: 'begin', home: app.getPath('userData'), defaultDir: app.getPath('downloads'), about: about() })
   },
@@ -71,7 +76,7 @@ const engine = {
       const call = this.calls.get(message.n)
       this.calls.delete(message.n)
       if (message.ok) call?.resolve(message.value)
-      else call?.reject(Object.assign(new AppError(message.error.message, message.error.code), { id: message.error.id }))
+      else call?.reject(fromEngine(message.error))
     } else if (message.type === 'snapshot') {
       latest = message.data
       tell({ type: 'snapshot', data: latest })
@@ -160,7 +165,7 @@ const place = {
   async look () {
     const check = ++this.checks
     const seen = addresses()
-    const network = await currentNetwork()
+    const network = await currentNetwork().catch(() => null) // Unknown counts as away.
     if (check !== this.checks) return this.network
     this.seen = seen
     this.network = addresses() === seen ? network : null
@@ -184,6 +189,7 @@ function tell (message) {
 }
 
 function openWindow () {
+  if (quitting || !app.isReady()) return
   if (window) {
     if (window.isMinimized()) window.restore()
     window.show()
@@ -191,6 +197,8 @@ function openWindow () {
     return
   }
   window = new BrowserWindow({
+    name: 'main', // Electron remembers the size and place under this name, and keeps it on a screen.
+    windowStatePersistence: { displayMode: false },
     width: 940,
     height: 680,
     minWidth: 620,
@@ -205,6 +213,7 @@ function openWindow () {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      devTools: !app.isPackaged,
       spellcheck: false
     }
   })
@@ -215,7 +224,7 @@ function openWindow () {
     event.preventDefault()
     // Hiding a full screen window would leave an empty black screen behind.
     if (window.isFullScreen()) {
-      window.once('leave-full-screen', () => window.hide())
+      window.once('leave-full-screen', () => window?.hide())
       window.setFullScreen(false)
     } else {
       window.hide()
@@ -229,9 +238,28 @@ function openWindow () {
   window.webContents.on('render-process-gone', (event, details) => {
     console.log(`The page stopped (${details.reason}).`)
     pageReady = false
-    if (!quitting) window.reload()
+    if (!quitting) revive()
   })
   window.loadFile(PAGE)
+}
+
+const crashes = []
+
+/** Loads the page again after a crash, but asks first if it keeps happening. */
+async function revive () {
+  crashes.push(Date.now())
+  if (crashes.filter(time => Date.now() - time < 60_000).length <= 3) return window.reload()
+  crashes.length = 0
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    message: 'Undertow’s window keeps closing by itself.',
+    detail: 'Your downloads carry on. Try to open the window again, or quit Undertow and open it later.',
+    buttons: ['Try Again', 'Quit'],
+    defaultId: 0,
+    cancelId: 0
+  })
+  if (response === 1) app.quit()
+  else if (!quitting) window?.reload()
 }
 
 /** No page may open windows, go elsewhere or ask for permissions. */
@@ -280,6 +308,7 @@ async function upload (id, account) {
     console.log(`OneDrive: ${err.message}`)
     throw new AppError({
       EPERM: 'macOS didn’t let Undertow into OneDrive. Allow it in System Settings, under Privacy & Security, Files and Folders.',
+      ODDFILE: 'One of the files is no longer an ordinary file, so nothing was copied.',
       EACCES: 'macOS didn’t let Undertow into OneDrive. Allow it in System Settings, under Privacy & Security, Files and Folders.',
       ENOSPC: 'There isn’t enough space on this Mac to make the copy. Free up some space, then try again.',
       ENOENT: 'The files or the OneDrive folder are missing. Check both, then try again.'
@@ -294,14 +323,12 @@ async function upload (id, account) {
 // ---------------------------------------------------------------------------
 // What the page may ask for
 
-const isId = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value)
-
 function check (good) {
   if (!good) throw new AppError('That didn’t work. Try again.')
 }
 
 function checkDir (dir) {
-  check(typeof dir === 'string' && (allowedDirs.has(dir) || dir === latest?.settings.dir || dir === app.getPath('downloads')))
+  check(isText(dir, 4096) && (allowedDirs.has(dir) || dir === latest?.settings.dir || dir === app.getPath('downloads')))
 }
 
 const commands = {
@@ -319,7 +346,7 @@ const commands = {
   cancelPreview (key) { check(key === undefined || isId(key)); return engine.call('cancelPreview', key) },
   checkDir (dir, key) { checkDir(dir); check(isId(key)); return engine.call('checkDir', dir, key) },
   confirm (choice) {
-    check(choice && isId(choice.key) && (choice.selected === null || (Array.isArray(choice.selected) && choice.selected.every(Number.isInteger))))
+    check(choice && isId(choice.key) && (choice.selected === null || isIndexes(choice.selected)))
     checkDir(choice.dir)
     return engine.call('confirm', { key: choice.key, dir: choice.dir, selected: choice.selected, reuse: choice.reuse === true })
   },
@@ -329,12 +356,13 @@ const commands = {
   resumeAll () { return engine.call('resumeAll') },
   async copyLink (id) { check(isId(id)); clipboard.writeText(await engine.call('link', id)) },
   select (id, files) {
-    check(isId(id) && Array.isArray(files) && files.every(Number.isInteger))
+    check(isId(id) && isIndexes(files))
     return engine.call('select', id, files)
   },
   open (id) { check(id === null || isId(id)); return engine.call('open', id) },
-  setSettings (changes) {
-    check(changes && typeof changes === 'object')
+  setSettings (given) {
+    const changes = pageSettings(given)
+    check(changes)
     if (changes.dir !== undefined) checkDir(changes.dir)
     return engine.call('setSettings', changes)
   },
@@ -366,12 +394,14 @@ const commands = {
   },
   clearLog () { return engine.call('clearLog') },
   async openFile (id, index) {
-    check(isId(id) && Number.isInteger(index))
-    const problem = await shell.openPath(await engine.call('locate', id, index))
+    check(isId(id) && isIndex(index))
+    const file = await engine.call('locate', id, index)
+    if (canRun(file, (await fs.stat(file)).mode) && !await sureToOpen(file)) return
+    const problem = await shell.openPath(file)
     if (problem) throw new AppError('No app on this Mac can open that file. Use Show in Finder instead.')
   },
   upload (id, account) {
-    check(isId(id) && (account === undefined || typeof account === 'string'))
+    check(isId(id) && (account === undefined || isText(account, 1000)))
     return upload(id, account)
   },
   cancelUpload (id) { check(isId(id)); uploads.get(id)?.stop.abort() },
@@ -382,6 +412,7 @@ const commands = {
   },
   async remove (id, trash) {
     check(isId(id))
+    if (trash === true && uploads.has(id)) throw new AppError('This is still being copied to OneDrive. Wait until it’s done, or stop the copy first.')
     const { files, dirs } = await engine.call('remove', id)
     if (trash !== true) return
     let failed = 0
@@ -391,7 +422,7 @@ const commands = {
   },
   async chooseDir (current) {
     const result = await dialog.showOpenDialog(window, {
-      defaultPath: typeof current === 'string' ? current : undefined,
+      defaultPath: isText(current, 4096) && path.isAbsolute(current) ? current : undefined,
       buttonLabel: 'Choose',
       properties: ['openDirectory', 'createDirectory']
     })
@@ -404,13 +435,27 @@ const commands = {
   openMagnets () { return app.setAsDefaultProtocolClient('magnet') }
 }
 
+/** Asked here rather than in the page, so nothing in the page can skip it. */
+async function sureToOpen (file) {
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    message: 'This file can install or run a program on your Mac. Open it?',
+    detail: `${path.basename(file).slice(0, 120)}\n\nOpen it only if you trust where this torrent came from. Films, music, pictures and documents never need that.`,
+    buttons: ['Don’t Open', 'Open'],
+    defaultId: 0,
+    cancelId: 0
+  })
+  return response === 1
+}
+
 ipcMain.handle('undertow', async (event, command, args) => {
   try {
     if (!window || event.senderFrame !== window.webContents.mainFrame) throw new Error('Not allowed')
-    if (!Object.hasOwn(commands, command) || !Array.isArray(args)) throw new Error('Unknown command')
+    if (typeof command !== 'string' || !Object.hasOwn(commands, command) || !Array.isArray(args) || args.length > 4) throw new Error('Unknown command')
     return { ok: true, value: await commands[command](...args) }
   } catch (err) {
-    return { ok: false, message: err.message, code: err.code, id: err.id }
+    if (!(err instanceof AppError)) console.log(`Couldn’t answer the page: ${err?.stack || err}`)
+    return { ok: false, ...forPage(err) }
   }
 })
 
@@ -425,12 +470,18 @@ function deliver (items) {
 }
 
 async function readTorrentFile (file) {
+  let handle
   try {
-    const { size } = await fs.stat(file)
-    if (size >= MAX_TORRENT_FILE) return { error: 'That file is too big to be a torrent.' }
-    return { bytes: new Uint8Array(await fs.readFile(file)) }
+    // Something like a pipe could keep us waiting, or never end.
+    handle = await fs.open(file, constants.O_RDONLY | constants.O_NONBLOCK)
+    const stat = await handle.stat()
+    if (!stat.isFile()) throw new Error('Not a file')
+    if (stat.size >= MAX_TORRENT_FILE) return { error: 'That file is too big to be a torrent.' }
+    return { bytes: new Uint8Array(await handle.readFile()) }
   } catch {
     return { error: 'That file couldn’t be opened.' }
+  } finally {
+    await handle?.close().catch(() => {})
   }
 }
 
@@ -590,11 +641,17 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => app.quit())
     lockDown()
+    // The list of torrents is nobody else's business on a shared Mac.
+    fs.chmod(app.getPath('userData'), 0o700).catch(() => {})
     nativeTheme.themeSource = 'light' // Undertow has a light look only, for now.
     buildMenu()
     engine.start()
     place.start()
     openWindow()
     openArguments(process.argv.slice(1))
+  }).catch(err => {
+    console.log(`Couldn’t start: ${err?.stack || err}`)
+    dialog.showErrorBox('Undertow couldn’t start', 'Open it again. If this keeps happening, restart your Mac.')
+    app.exit(1)
   })
 }
