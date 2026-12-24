@@ -16,7 +16,7 @@ Without an Apple Developer account this works, but macOS blocks the app the firs
 ## Before each release
 
 1. Change `version` in `package.json`, such as `1.1.0`, and commit it. The build number is counted for you.
-2. Run `npm ci`, then `npm test`, then `npm run release`.
+2. Run `npm ci`, then `node scripts/get-ffmpeg.js` (the tests of the player need it), then `npm test`, then `npm run release`.
 3. Open the `.dmg` on a Mac that has never had Undertow, and check that it opens and downloads something.
 
 ## Set up signing, once

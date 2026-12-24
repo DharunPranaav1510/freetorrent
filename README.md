@@ -98,7 +98,7 @@ Press the cloud button on a finished torrent, or right-click it and choose "Uplo
 
 ## Privacy
 
-Undertow has no account and no ads, and sends nothing about you to its makers. Your list and settings stay on your Mac.
+Undertow has no account and no ads, and sends nothing about you to its makers. Your list and settings stay on your Mac, and so does what the player remembers: the last files you played, where you stopped and your bookmarks.
 
 Torrents do need other computers. The trackers named in a torrent, the public network that finds people without a tracker, and the people you exchange pieces with can all **see your IP address** and which torrent it is. Undertow doesn't hide that. It also looks for people on your own network. It asks your router to let others connect to you, and you can switch that off in Settings.
 
@@ -128,7 +128,7 @@ Every line is one moment of one download. The first column says which: `start`, 
 
 `npm start` opens Undertow without making an app. Browsers can only open links with the built app.
 
-`npm test` runs the tests. This takes about a minute. The tests send real torrents from one part of your computer to another, and use nothing on the internet.
+`npm test` runs the tests. Run `node scripts/get-ffmpeg.js` once before that, or the tests of the player fail. They take a minute or two. The tests send real torrents from one part of your computer to another, and use nothing on the internet.
 
 ## See the UI kit
 
