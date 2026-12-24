@@ -155,7 +155,7 @@ function makeRow (id) {
   const view = { id, row: null, details: null }
   const mark = h('span', { class: 'mark', 'aria-hidden': 'true' })
   const label = h('span', { class: 'cut' })
-  const name = h('button', { type: 'button', class: 'name', onclick: () => toggle(id) }, label, icon('arrow', 12, 1.9))
+  const name = h('button', { type: 'button', class: 'name', onclick: () => toggle(id) }, icon('arrow', 12, 1.9), label)
   const tool = (glyph, onclick) => h('button', { type: 'button', class: 'tool', onclick }, ...(glyph ? [icon(glyph)] : []))
   const main = tool(null, () => act(mainAction(view.row).command, id))
   const show = tool('folder', () => act('show', id))
