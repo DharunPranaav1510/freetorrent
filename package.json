@@ -11,6 +11,7 @@
   },
   "scripts": {
     "start": "electron .",
+    "kit": "node design/kit/run.js",
     "test": "node --test --test-timeout=180000 test/*.test.js",
     "build": "node scripts/build.js"
   },
