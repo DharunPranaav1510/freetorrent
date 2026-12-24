@@ -37,7 +37,10 @@ export function timeLeft (seconds) {
   return days > 99 ? 'more than 99 days left' : `${days} ${days === 1 ? 'day' : 'days'} left`
 }
 
-const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+/** 1204 becomes "1,204". */
+export const count = n => n.toLocaleString('en-US')
+
+const many = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`
 const people = swarm => [
   swarm?.seeders && many(swarm.seeders, 'seeder'),
   swarm?.leechers && many(swarm.leechers, 'leecher')
@@ -45,7 +48,7 @@ const people = swarm => [
 
 /** "3 of 120": connected to 3, out of the 120 the tracker knows. */
 export function connected (n, all) {
-  return all === null ? `${n}` : `${n} of ${all}`
+  return all === null ? count(n) : `${count(n)} of ${count(all)}`
 }
 
 /** How much was sent back for each byte of the torrent. Rounded down. */
@@ -67,6 +70,12 @@ export function sending (held) {
   return `Not sending to others ${held === 'setup' ? 'until you set your home Wi-Fi in Settings' : 'until you’re on home Wi-Fi and plugged in'}.`
 }
 
+/** Who a download comes from. Follows the status when the window is wide enough. */
+export function source (row) {
+  const from = row.status === 'downloading' && people(row.swarm)
+  return from ? `${timeLeft(row.left) && ','} from ${from}` : ''
+}
+
 /** The left half of a row's line of text. */
 export function status (row) {
   switch (row.status) {
@@ -76,9 +85,7 @@ export function status (row) {
     case 'looking': return 'Looking for peers'
     case 'downloading': {
       const left = timeLeft(row.left)
-      const from = people(row.swarm)
-      if (!left) return `Downloading${from && ` from ${from}`}`
-      return `Downloading, ${left}${from && `, from ${from}`}`
+      return left ? `Downloading, ${left}` : 'Downloading'
     }
     case 'sharing': {
       // Seeders have it all already, so they take nothing from us.

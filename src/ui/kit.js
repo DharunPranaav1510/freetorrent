@@ -31,13 +31,15 @@ export const ICONS = {
   link: 'M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.4 8.9a2.6 2.6 0 0 0 3.7 3.7l.9-.9',
   retry: 'M13 8a5 5 0 1 1-1.6-3.7M13 2.2v2.6h-2.6',
   folder: 'M2 4.4c0-.6.4-1 1-1h3l1.5 1.6H13c.6 0 1 .4 1 1v5.6c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z',
+  stop: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M6.2 6.2h3.6v3.6H6.2z',
   remove: 'm4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6',
   arrow: 'M6 3.8 10.2 8 6 12.2',
   plus: 'M8 3.5v9M3.5 8h9',
   alert: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2M8 5v3.4M8 10.9v.1'
 }
 
-export function icon (name, pixels = 15, weight = 1.6) {
+/** Lines are 1.5 px thick at every size, so icons look alike next to each other. */
+export function icon (name, pixels = 16, weight = 24 / pixels) {
   const NS = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(NS, 'svg')
   const line = document.createElementNS(NS, 'path')
@@ -70,7 +72,7 @@ export const button = (text, props = {}) => h('button', { type: 'button', ...pro
 /** A small message at the bottom of the window that goes away by itself. */
 export function toast (glyph, text, action) {
   const box = document.getElementById('toasts')
-  const el = h('div', { class: 'toast' }, h('span', { class: 'mark' }, icon(glyph, 13, 2)), h('span', { class: 'cut' }, text))
+  const el = h('div', { class: 'toast' }, h('span', { class: 'mark' }, icon(glyph, 12)), h('span', { class: 'cut' }, text))
   const leave = () => {
     clearTimeout(timer)
     play(el, { opacity: [1, 0], transform: ['none', 'translateY(6px)'] }, { duration: 140, fill: 'forwards' }).then(() => el.remove())
@@ -78,8 +80,13 @@ export function toast (glyph, text, action) {
   let timer = setTimeout(leave, action ? 6000 : 2500)
   if (action) {
     el.append(h('button', { type: 'button', class: 'link', onclick: () => { leave(); action.run() } }, action.label))
-    el.addEventListener('pointerenter', () => clearTimeout(timer))
-    el.addEventListener('pointerleave', () => { timer = setTimeout(leave, 2000) })
+    const wait = () => clearTimeout(timer)
+    const go = () => {
+      wait()
+      if (!el.matches(':hover, :focus-within')) timer = setTimeout(leave, 2000)
+    }
+    for (const event of ['pointerenter', 'focusin']) el.addEventListener(event, wait)
+    for (const event of ['pointerleave', 'focusout']) el.addEventListener(event, go)
   }
   box.append(el)
   if (box.children.length > 3) box.firstElementChild.remove()
@@ -92,7 +99,8 @@ export function toast (glyph, text, action) {
 /** Closes the menu that is open, if any. */
 export let closeMenu = () => {}
 
-/** Shows a menu at the pointer. `choices` is [{ icon, label, run }], with null for a line. */
+/** Shows a menu at the pointer, or under what has the focus when it was asked for
+ *  with the keyboard. `choices` is [{ icon, label, run }], with null for a line. */
 export function showMenu (event, label, choices) {
   event.preventDefault()
   closeMenu()
@@ -104,8 +112,10 @@ export function showMenu (event, label, choices) {
   })
   const menu = h('div', { class: 'menu', role: 'menu', 'aria-label': label }, choices.map(choice => choice ? items.find(el => el.choice === choice) : h('hr')))
   document.body.append(menu)
-  menu.style.left = `${Math.min(event.clientX, innerWidth - menu.offsetWidth - 8)}px`
-  menu.style.top = `${Math.min(event.clientY, innerHeight - menu.offsetHeight - 8)}px`
+  const keyboard = event.type === 'keydown'
+  const { left, bottom } = from.getBoundingClientRect()
+  menu.style.left = `${Math.min(keyboard ? left : event.clientX, innerWidth - menu.offsetWidth - 8)}px`
+  menu.style.top = `${Math.min(keyboard ? bottom : event.clientY, innerHeight - menu.offsetHeight - 8)}px`
 
   const controller = new AbortController()
   const { signal } = controller
@@ -123,13 +133,17 @@ export function showMenu (event, label, choices) {
     else return
     e.preventDefault()
   })
+  // One line is chosen at a time, whether by the pointer or by the keys.
+  menu.addEventListener('pointermove', e => e.target.closest('button')?.focus({ focusVisible: false, preventScroll: true }))
+  menu.addEventListener('pointerleave', () => menu.focus({ focusVisible: false }))
   document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) closeMenu() }, { signal, capture: true })
   window.addEventListener('blur', () => closeMenu(), { signal })
   window.addEventListener('resize', () => closeMenu(), { signal })
   document.addEventListener('scroll', () => closeMenu(), { signal, capture: true })
   play(menu, { opacity: [0, 1], transform: ['scale(0.94)', 'none'] }, { duration: 130 })
   menu.tabIndex = -1
-  menu.focus({ focusVisible: false })
+  if (keyboard) items[0].focus()
+  else menu.focus({ focusVisible: false })
 }
 
 // ---------------------------------------------------------------------------
@@ -151,6 +165,7 @@ export function showDialog (className, build) {
   const title = el.querySelector('h2')
   title.id = `title-${Math.random().toString(36).slice(2)}`
   el.setAttribute('aria-labelledby', title.id)
+  if (className === 'alert') el.role = 'alertdialog'
   el.addEventListener('close', () => {
     el.remove()
     done.resolve(answer)

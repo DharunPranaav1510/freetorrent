@@ -12,15 +12,18 @@
   --line: #eaeaea;
   --track: #efefef;
   --control-line: #d9dade;
-  --control-strong: #b9bdc5; /* Empty tick boxes, and bars that are standing still. */
-  --switch-off: #cfd2d7;
+  --control-strong: #8b919c; /* Empty tick boxes and switches, dark enough to find on white. */
+  --still: #b9bdc5; /* Bars that are standing still. */
   --glow: rgba(255, 107, 0, 0.22); /* Around the field being typed in. */
+  --glow-bad: rgba(220, 69, 69, 0.18); /* The same after a mistake. */
 
   /* Orange */
   --orange: #ff6b00;
   --orange-hover: #e85d00;
   --orange-ink: #b84a00; /* Small orange words, dark enough to read on white. */
+  --orange-pale: #ffb680; /* Bars that are getting ready. */
   --on-orange: #ffffff;
+  --shine: rgba(255, 255, 255, 0.5); /* The light that runs along a bar. */
 
   /* Words */
   --ink: #202124;
@@ -35,6 +38,28 @@
   --bad-tint: #fcecec;
   --bad-ink: #c23030;
 
+  /* Space: every gap and margin is one of these. */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --edge: var(--s4); /* From the side of the window to what is in it. */
+
+  /* Lettering: size and line height. */
+  --t-small: 12px/16px var(--font);
+  --t-body: 13px/18px var(--font);
+  --t-title: 15px/20px var(--font);
+  --t-large: 20px/26px var(--font);
+  --font: -apple-system, "SF Pro Text", system-ui, "Inter", sans-serif;
+  --tight: -0.02em; /* Titles only. */
+
+  /* Height of the things you press */
+  --h-small: 26px; /* Filters, search, icon buttons, menu lines. */
+  --h-control: 28px;
+  --h-large: 32px; /* The magnet link field, and the buttons in an alert. */
+
   /* Shape */
   --r-small: 5px;
   --r-control: 8px;
@@ -45,10 +70,13 @@
   /* Depth: only things that float have a shadow. */
   --float: 0 0 0 0.5px rgba(32, 33, 36, 0.12), 0 6px 20px rgba(32, 33, 36, 0.1);
   --dialog: 0 0 0 0.5px rgba(32, 33, 36, 0.12), 0 18px 50px rgba(32, 33, 36, 0.16);
+  --lift: var(--lift); /* The main button under the pointer. */
+  --knob: var(--knob);
   --scrim: rgba(32, 33, 36, 0.16);
 
   --indent: 24px; /* One step in: a torrent's contents, then the files under "All files". */
   --quick: 120ms ease-out;
+  --change: 260ms ease-out; /* A status that changes colour. */
   --spring: 260ms cubic-bezier(0.34, 1.56, 0.64, 1); /* Goes a little too far, then settles. */
   --glide: 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -57,7 +85,7 @@
 [hidden] { display: none !important; }
 
 body {
-  font: 13px/18px -apple-system, "SF Pro Text", system-ui, "Inter", sans-serif;
+  font: var(--t-body);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.005em;
   color: var(--ink);
@@ -81,9 +109,9 @@ svg { display: block; flex: none; pointer-events: none; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 14px;
+  gap: var(--s1);
+  height: var(--h-control);
+  padding: 0 var(--s4);
   border: 1px solid var(--control-line);
   border-radius: var(--pill);
   background: var(--white);
@@ -95,21 +123,21 @@ svg { display: block; flex: none; pointer-events: none; }
 .button:active { background: var(--line); }
 .button:active, .tab:active { transform: scale(0.95); transition-duration: 60ms; }
 .button svg { transition: transform var(--spring); }
-.button.small { height: 26px; padding: 0 11px; font-size: 12px; }
+.button.small { height: var(--h-small); padding: 0 var(--s3); font-size: 12px; }
 .button.main { border-color: var(--orange); background: var(--orange); color: var(--on-orange); font-weight: 600; }
-.button.main:hover { border-color: var(--orange-hover); background: var(--orange-hover); box-shadow: 0 2px 8px rgba(255, 107, 0, 0.28); }
+.button.main:hover { border-color: var(--orange-hover); background: var(--orange-hover); box-shadow: var(--lift); }
 .button.main:active { box-shadow: none; }
 .button.plain { border-color: transparent; background: none; }
 .button.plain:hover { background: var(--mist); }
 .button.danger { color: var(--bad-ink); }
 .button.danger:hover { background: var(--bad-tint); }
-.button:disabled { opacity: 0.4; pointer-events: none; }
+.button:disabled { border-color: transparent; background: var(--track); color: var(--soft); pointer-events: none; }
 
 .tool {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: var(--h-small);
+  height: var(--h-small);
   border: 0;
   border-radius: var(--r-control);
   background: none;
@@ -126,12 +154,14 @@ svg { display: block; flex: none; pointer-events: none; }
 
 .link { border: 0; background: none; color: var(--orange-ink); font-weight: 600; border-radius: var(--r-small); }
 .link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.link:active { color: var(--orange-hover); }
 
 /* Marks and speeds ------------------------------------------------------ */
 
 /* A round mark says what something is doing. */
-.mark { display: grid; place-items: center; width: 32px; height: 32px; margin-top: 2px; border-radius: 50%; background: var(--mist); color: var(--soft); transition: background 260ms ease-out, color 260ms ease-out; }
-.speed { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--mist); color: var(--soft); transition: background var(--change), color var(--change); }
+/* A fixed place for each speed, so nothing beside it moves when the number changes. */
+.speed { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 5.7em; gap: var(--s1); white-space: nowrap; }
 .speed svg { color: var(--soft); }
 .speed.down svg { color: var(--orange); }
 
@@ -153,9 +183,10 @@ input[type="checkbox"]:checked { background-image: url("data:image/svg+xml,%3Csv
 input[type="checkbox"]:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E"); }
 input[type="checkbox"]:disabled { opacity: 0.45; }
 input[type="checkbox"]:not(:disabled):hover { border-color: var(--orange); }
+input[type="checkbox"]:not(:disabled):active { filter: brightness(0.92); }
 
-input.switch { width: 34px; height: 20px; border: 0; border-radius: var(--pill); background: var(--switch-off); transition: background var(--quick); }
-input.switch::before { content: ""; justify-self: start; width: 16px; height: 16px; margin-left: 2px; border-radius: 50%; background: var(--white); box-shadow: 0 1px 2px rgba(32, 33, 36, 0.25); transition: transform var(--spring); }
+input.switch { width: 34px; height: 20px; border: 0; border-radius: var(--pill); background: var(--control-strong); transition: background var(--quick); }
+input.switch::before { content: ""; justify-self: start; width: 16px; height: 16px; margin-left: 2px; border-radius: 50%; background: var(--white); box-shadow: var(--knob); transition: transform var(--spring); }
 input.switch:checked { background: var(--orange); }
 input.switch:checked::before { transform: translateX(14px); }
 
@@ -165,7 +196,7 @@ dialog {
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(460px, calc(100vw - 40px));
+  width: min(480px, calc(100vw - 40px));
   max-height: calc(100vh - 40px);
   border: 0;
   border-radius: var(--r-dialog);
@@ -178,87 +209,86 @@ dialog, .menu { -webkit-app-region: no-drag; }
 dialog[open], dialog form { display: flex; flex-direction: column; min-height: 0; }
 dialog::backdrop { background: var(--scrim); }
 
-.dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 20px 18px; }
-.dialog-body h2 { font-size: 16px; line-height: 21px; font-weight: 700; letter-spacing: -0.015em; overflow-wrap: anywhere; }
-.dialog-body .sub { margin-top: 2px; color: var(--soft); overflow-wrap: anywhere; }
-.dialog-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--mist); }
+.dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s5); }
+.dialog-body h2 { font: var(--t-title); font-weight: 700; letter-spacing: var(--tight); overflow-wrap: anywhere; }
+.dialog-body .sub { margin-top: var(--s1); color: var(--soft); overflow-wrap: anywhere; }
+.dialog-foot { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s5); border-top: 1px solid var(--line); background: var(--mist); }
 .dialog-foot .push { margin-right: auto; }
 
-.field { display: block; margin-top: 14px; font-weight: 500; }
+.field { display: block; margin-top: var(--s4); font-weight: 500; }
 .field input, .number {
-  height: 34px;
+  height: var(--h-large);
   border: 1px solid var(--control-line);
   border-radius: var(--r-control);
   background: var(--white);
   user-select: text;
 }
-.field input { display: block; width: 100%; margin-top: 6px; padding: 0 11px; font-weight: 400; }
+.field input { display: block; width: 100%; margin-top: var(--s1); padding: 0 var(--s3); font-weight: 400; }
 .field input::placeholder { color: var(--soft); }
 .field input:focus, .number:focus, .select:focus-visible { border-color: var(--orange); outline: 3px solid var(--glow); outline-offset: 0; }
-.field input.wrong { border-color: var(--bad); }
+.field input.wrong { border-color: var(--bad); outline-color: var(--glow-bad); }
 
-.notice { display: flex; gap: 8px; margin-top: 10px; }
+.notice { display: flex; gap: var(--s2); margin-top: var(--s3); }
 .notice svg { margin-top: 1px; color: var(--bad); }
 .notice.warn svg { color: var(--wait); }
 
-dialog .files { max-height: 260px; overflow-y: auto; margin-top: 14px; }
-.save-to { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+dialog .files { max-height: 260px; overflow-y: auto; margin-top: var(--s4); }
+.save-to { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s3); }
 .save-to .cut { flex: 1; font-weight: 500; }
 .save-to span:first-child { color: var(--soft); }
-.reuse { display: flex; gap: 10px; margin-top: 14px; }
+.reuse { display: flex; gap: var(--s2); margin-top: var(--s3); }
 .reuse input { margin-top: 1px; }
 
 /* Alerts: short questions, laid out like the Mac's own. */
 dialog.alert { width: 288px; text-align: center; }
-.alert .dialog-body { padding: 20px 18px 18px; }
-.alert .badge { width: 56px; height: 56px; margin: 0 auto 10px; display: block; }
-.alert .dialog-body h2 { font-size: 14px; line-height: 19px; }
-.alert .stack { display: grid; gap: 8px; margin-top: 16px; }
-.alert .stack .button { height: 30px; }
+.alert .badge { width: 56px; height: 56px; margin: 0 auto var(--s3); display: block; }
+.alert .stack { display: grid; gap: var(--s2); margin-top: var(--s4); }
+.alert .stack .button { height: var(--h-large); }
 
 /* Settings */
-dialog.settings { width: min(500px, calc(100vw - 40px)); }
-.group { margin-top: 14px; padding: 0 14px; border-radius: var(--r-list); background: var(--mist); }
-.setting { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 0; }
+.group { margin-top: var(--s4); padding: 0 var(--s3); border-radius: var(--r-list); background: var(--mist); }
+.setting { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: var(--s1) 0; }
 .setting + .setting { border-top: 1px solid var(--line); }
 .setting > :first-child { flex: 1; min-width: 0; }
-.setting small { display: block; color: var(--soft); font-size: 12px; line-height: 16px; }
+.setting small { display: block; color: var(--soft); font: var(--t-small); }
 .setting .unit { width: 30px; color: var(--soft); }
-.number { width: 84px; height: 28px; padding: 0 9px; text-align: right; }
+.number { width: 84px; height: var(--h-control); padding: 0 var(--s2); text-align: right; }
 .number::-webkit-inner-spin-button { display: none; }
 .select {
   appearance: none;
-  height: 28px;
-  max-width: 270px;
-  padding: 0 28px 0 11px;
+  height: var(--h-control);
+  max-width: 280px;
+  padding: 0 28px 0 var(--s3);
   border: 1px solid var(--control-line);
   border-radius: var(--r-control);
-  background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23b84a00' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 4.5 2.5-2.5 2.5 2.5M3.5 7.5 6 10l2.5-2.5'/%3E%3C/svg%3E") right 9px center / 12px no-repeat;
+  background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23b84a00' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 4.5 2.5-2.5 2.5 2.5M3.5 7.5 6 10l2.5-2.5'/%3E%3C/svg%3E") right 8px center / 12px no-repeat;
 }
 
-.buttons { display: flex; gap: 6px; }
+.buttons { display: flex; gap: var(--s2); }
+.buttons .button { padding: 0 var(--s3); }
 
 /* Asking about the log. Both answers look the same, so neither is pushed. */
-.terms { margin: 14px 0; padding: 4px 14px 12px; border-radius: var(--r-list); background: var(--mist); }
-.terms dt { margin-top: 8px; font-weight: 600; }
+.terms { margin: var(--s4) 0; padding: var(--s1) var(--s3) var(--s3); border-radius: var(--r-list); background: var(--mist); }
+.terms dt { margin-top: var(--s2); font-weight: 600; }
 .terms dd { margin: 0; color: var(--soft); }
 
 /* Right-click menu ------------------------------------------------------- */
 
-.menu { position: fixed; z-index: 30; min-width: 190px; padding: 5px; border-radius: var(--r-list); background: var(--white); box-shadow: var(--float); transform-origin: top left; }
-.menu button { display: flex; align-items: center; gap: 9px; width: 100%; height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.menu { position: fixed; z-index: 30; min-width: 190px; padding: var(--s1); border-radius: var(--r-list); background: var(--white); box-shadow: var(--float); transform-origin: top left; }
+.menu button { display: flex; align-items: center; gap: var(--s2); width: 100%; height: var(--h-small); padding: 0 var(--s2); border: 0; border-radius: var(--r-small); background: none; text-align: left; }
 .menu button svg { color: var(--soft); }
-.menu button:hover, .menu button:focus-visible, .menu button.is-hover { background: var(--peach); color: var(--orange-ink); outline: none; }
-.menu button:hover svg, .menu button:focus-visible svg, .menu button.is-hover svg { color: inherit; }
-.menu hr { margin: 5px 9px; border: 0; border-top: 1px solid var(--line); }
+.menu button:focus, .menu button.is-hover { background: var(--peach); color: var(--orange-ink); outline: none; }
+.menu button:active { background: var(--line); }
+.menu button:focus svg, .menu button.is-hover svg { color: inherit; }
+.menu hr { margin: var(--s1) var(--s2); border: 0; border-top: 1px solid var(--line); }
 
 /* Small messages --------------------------------------------------------- */
 
-.toasts { position: fixed; left: 0; right: 0; bottom: 16px; z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
-.toast { display: flex; align-items: center; gap: 9px; max-width: min(440px, calc(100vw - 40px)); height: 38px; padding: 0 16px 0 7px; border-radius: var(--pill); background: var(--white); box-shadow: var(--float); font-weight: 500; pointer-events: auto; }
-.toast .mark { flex: none; width: 24px; height: 24px; margin: 0; background: var(--good-tint); color: var(--good); }
+.toasts { position: fixed; left: 0; right: 0; bottom: var(--edge); z-index: 25; display: flex; flex-direction: column; align-items: center; gap: var(--s2); pointer-events: none; }
+.toast { display: flex; align-items: center; gap: var(--s2); max-width: min(440px, calc(100vw - 40px)); height: 40px; padding: 0 var(--s4) 0 var(--s2); border-radius: var(--pill); background: var(--white); box-shadow: var(--float); font-weight: 500; pointer-events: auto; }
+.toast .mark { flex: none; width: 24px; height: 24px; background: var(--good-tint); color: var(--good); }
 .toast .link { flex: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
+  *, ::before, ::after { transition: none !important; animation: none !important; }
 }
