@@ -18,7 +18,7 @@ npm install
 npm start
 ```
 
-`npm install` fetches the parts Undertow is made from. `npm start` opens the app.
+`npm install` fetches the parts Undertow is made from. `npm start` opens the app. The first start also downloads Electron, so it takes a little longer.
 
 Use `npm install`, not `npm audit fix --force`. The second one replaces parts with versions that don't work.
 

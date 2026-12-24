@@ -1,7 +1,7 @@
 // The Mac side of Undertow: the window, menus, Dock, notifications, Finder,
 // links from browsers and the Trash. Torrents themselves are in engine.js.
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerSaveBlocker, session, shell, utilityProcess } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, powerSaveBlocker, session, shell, utilityProcess } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +15,7 @@ const ACTIVE = new Set(['finding', 'checking', 'looking', 'downloading'])
 let window = null
 let pageReady = false
 let quitting = false
+let saved = false
 let latest = null // The last snapshot from the engine.
 let awake = null
 let badge = ''
@@ -83,6 +84,10 @@ const engine = {
     if (quitting) return
     console.log(`The engine stopped (${code}).`)
     if (this.restarts >= 5) {
+      if (latest) {
+        latest.list = []
+        updateMac()
+      }
       tell({ type: 'stopped' })
       return
     }
@@ -139,7 +144,13 @@ function openWindow () {
   window.on('close', event => {
     if (quitting) return
     event.preventDefault()
-    window.hide()
+    // Hiding a full screen window would leave an empty black screen behind.
+    if (window.isFullScreen()) {
+      window.once('leave-full-screen', () => window.hide())
+      window.setFullScreen(false)
+    } else {
+      window.hide()
+    }
   })
   window.on('closed', () => {
     window = null
@@ -199,6 +210,9 @@ const commands = {
   },
   pause (id) { check(isId(id)); return engine.call('pause', id) },
   resume (id) { check(isId(id)); return engine.call('resume', id) },
+  pauseAll () { return engine.call('pauseAll') },
+  resumeAll () { return engine.call('resumeAll') },
+  async copyLink (id) { check(isId(id)); clipboard.writeText(await engine.call('link', id)) },
   select (id, files) {
     check(isId(id) && Array.isArray(files) && files.every(Number.isInteger))
     return engine.call('select', id, files)
@@ -274,10 +288,10 @@ async function readTorrentFile (file) {
 
 const openFiles = async files => deliver(await Promise.all(files.map(readTorrentFile)))
 
-function openArguments (argv) {
+function openArguments (argv, folder = process.cwd()) {
   deliver(argv.filter(arg => /^magnet:/i.test(arg)).map(text => ({ text })))
   const files = argv.filter(arg => /\.torrent$/i.test(arg) && !arg.startsWith('-'))
-  if (files.length) openFiles(files)
+  if (files.length) openFiles(files.map(file => path.resolve(folder, file)))
 }
 
 async function chooseTorrent () {
@@ -325,6 +339,7 @@ function finished (info) {
     notes.delete(note)
     engine.call('locate', info.id).then(file => shell.showItemInFolder(file), () => openWindow())
   })
+  note.on('failed', (event, error) => console.log(`No notification: ${error}`))
   note.on('close', () => notes.delete(note))
   note.show()
 }
@@ -367,7 +382,20 @@ function buildMenu () {
         { role: 'close' }
       ]
     },
-    { role: 'editMenu' },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+        { type: 'separator' },
+        { label: 'Find', accelerator: 'CmdOrCtrl+F', click: ask('find') }
+      ]
+    },
     { role: 'windowMenu' }
   ]))
 }
@@ -378,9 +406,9 @@ function buildMenu () {
 if (!app.requestSingleInstanceLock()) {
   app.exit()
 } else {
-  app.on('second-instance', (event, argv) => {
+  app.on('second-instance', (event, argv, folder) => {
     if (app.isReady()) openWindow()
-    openArguments(argv.slice(1))
+    openArguments(argv.slice(1), folder)
   })
   app.on('open-url', (event, url) => {
     event.preventDefault()
@@ -394,18 +422,21 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => {}) // Downloads carry on without a window.
 
   app.on('before-quit', event => {
-    if (quitting) return
+    if (saved) return
     event.preventDefault()
+    if (quitting) return
     quitting = true
     const giveUp = new Promise(resolve => setTimeout(resolve, 6000))
-    const saved = engine.child ? engine.call('close').catch(() => {}) : null
-    Promise.race([saved, giveUp]).then(() => {
+    const closed = engine.child ? engine.call('close').catch(() => {}) : null
+    Promise.race([closed, giveUp]).then(() => {
+      saved = true
       engine.child?.kill()
       app.quit()
     })
   })
 
   app.whenReady().then(() => {
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => app.quit())
     lockDown()
     nativeTheme.themeSource = 'light' // Undertow has a light look only, for now.
     buildMenu()

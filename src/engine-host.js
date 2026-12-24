@@ -6,7 +6,7 @@ import { Engine, removeEmptyDirs } from './engine.js'
 const port = process.parentPort
 const COMMANDS = new Set([
   'preview', 'previewReady', 'cancelPreview', 'checkDir', 'confirm', 'pause', 'resume',
-  'pauseAll', 'resumeAll', 'select', 'remove', 'setSettings', 'locate', 'close'
+  'pauseAll', 'resumeAll', 'select', 'remove', 'setSettings', 'locate', 'link', 'close'
 ])
 
 let engine = null
@@ -18,6 +18,7 @@ let lastSent = 0
 const complain = err => port.postMessage({ type: 'log', line: `Ignored an error: ${err?.stack || err}` })
 process.on('uncaughtException', complain)
 process.on('unhandledRejection', complain)
+process.on('SIGINT', () => {}) // Ctrl+C reaches every process. main.js says when to stop.
 
 function send () {
   clearTimeout(timer)

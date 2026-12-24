@@ -96,9 +96,10 @@ function usableDir (dir) {
 
 const sameName = name => name.normalize('NFC').toLowerCase()
 
-/** Makes one file or folder name safe. Returns '' if nothing usable is left. */
+/** Makes one file or folder name safe. That includes hidden characters that turn
+ *  text around and can make "photo.exe" look like a picture. Returns '' if nothing usable is left. */
 export function cleanName (raw) {
-  const name = String(raw).toWellFormed().replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]/g, '').trim()
+  const name = String(raw).toWellFormed().replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim()
   if (name === '.' || name === '..') return ''
   return shorten(name)
 }
@@ -577,11 +578,11 @@ export class Engine extends EventEmitter {
     this._refuseDuplicate(key)
 
     let preview = this.previews.get(key)
-    if (!preview || (meta && !preview.meta)) {
+    if (!preview || (meta && !preview.meta) || preview.failed) {
       preview?.stop.abort()
       preview = { key, source, bytes, meta, peers: new Set(), stop: new AbortController() }
       preview.ready = meta ? Promise.resolve() : this._fetchPreview(preview)
-      preview.ready.catch(() => {})
+      preview.ready.catch(() => { preview.failed = true })
       this.previews.set(key, preview)
     }
     return this._previewInfo(preview)
@@ -589,6 +590,7 @@ export class Engine extends EventEmitter {
 
   async _fetchPreview (preview) {
     const bytes = await this._fetchList(preview.source, preview.stop.signal, preview.peers)
+      .catch(err => { throw err instanceof PlainError ? err : new PlainError('other') })
     preview.meta = await readTorrent(bytes)
     preview.bytes = bytes
   }
@@ -614,6 +616,12 @@ export class Engine extends EventEmitter {
     }
   }
 
+  /** The magnet link for a torrent in the list, to pass on to someone. */
+  async link (id) {
+    const { source, name } = this._get(id)
+    return [`magnet:?xt=urn:btih:${id}`, `dn=${encodeURIComponent(name)}`, ...source.announce.map(url => `tr=${encodeURIComponent(url)}`)].join('&')
+  }
+
   /** Asks peers for the file list, using a temporary torrent that stores nothing. */
   _fetchList (source, signal, peers) {
     return new Promise((resolve, reject) => {
@@ -626,20 +634,21 @@ export class Engine extends EventEmitter {
         torrent.destroy({ destroyStore: false })
       }
       const onAbort = () => {
-        stop()
         reject(new PlainError('expired'))
+        stop()
       }
       signal.addEventListener('abort', onAbort)
       torrent.on('peer', peer => { if (typeof peer === 'string') peers.add(peer) })
       torrent.on('warning', () => {})
+      torrent.on('close', () => reject(new Error('disconnected')))
       torrent.on('error', err => {
         signal.removeEventListener('abort', onAbort)
         reject(err)
       })
       torrent.on('metadata', () => {
         const bytes = new Uint8Array(torrent.torrentFile)
-        stop()
         resolve(bytes)
+        stop()
       })
     })
   }
@@ -751,7 +760,14 @@ export class Engine extends EventEmitter {
           } while (names.has(sameName(file.path)))
         }
         names.add(sameName(file.path))
-        if (await statOrNull(part)) await move(part, this._dest(rec, i))
+        // The name is taken straight away, by an empty file. Otherwise another
+        // app could save something there before the first piece arrives.
+        const dest = this._dest(rec, i)
+        if (await statOrNull(part)) await move(part, dest)
+        else if (file.length && !await statOrNull(dest)) {
+          await fs.mkdir(path.dirname(dest), { recursive: true })
+          await (await fs.open(dest, 'wx')).close()
+        }
         file.own = true
       } else if (!rec.selected[i] && file.own && bits && !fileComplete(rec, file, bits)) {
         const dest = this._dest(rec, i)
@@ -895,7 +911,7 @@ export class Engine extends EventEmitter {
       await this._settle(rec, bits)
       rec.placed = true
       const stats = await this._stats(rec)
-      if (!bits && stats.every(s => !s)) bits = new Uint8Array(Math.ceil(rec.pieceCount / 8))
+      if (!bits && stats.every(s => !s?.size)) bits = new Uint8Array(Math.ceil(rec.pieceCount / 8))
       for (const [i, file] of rec.files.entries()) {
         if (file.own && stats[i]?.size > file.length) await fs.truncate(this._dest(rec, i), file.length)
       }
@@ -924,6 +940,7 @@ export class Engine extends EventEmitter {
       })
       run.torrent = torrent
       run.closed = closed.promise
+      run.stamp = bits && makeStamp(stats)
       this._listen(rec, run)
     } catch (err) {
       if (run.stop.signal.aborted && !run.torrent) return
@@ -1022,9 +1039,10 @@ export class Engine extends EventEmitter {
       if (!run.wanted[i]) continue
       let end = i
       while (end + 1 < rec.pieceCount && run.wanted[end + 1]) end++
-      torrent.select(i, end)
+      torrent._selections.insert({ from: i, to: end, offset: 0, priority: 0, isStreamSelection: false })
       i = end
     }
+    torrent._updateSelections()
     if (rec.finished) {
       // A finished file was damaged. Get the bad parts again.
       rec.finished = false
@@ -1036,6 +1054,7 @@ export class Engine extends EventEmitter {
   async _finish (rec, run) {
     const current = () => rec.rt.run === run && !run.stop.signal.aborted
     try {
+      await requireDir(rec.dir)
       // WebTorrent never creates empty files.
       for (const [i, file] of rec.files.entries()) {
         if (file.length || file.pad || !rec.selected[i]) continue
@@ -1072,6 +1091,8 @@ export class Engine extends EventEmitter {
     if (known) {
       rec.bits = Buffer.from(torrent.bitfield.buffer)
       rec.stamp = await this._stats(rec).then(makeStamp, () => null)
+    } else if (run.phase === 'checking' && run.stamp) {
+      rec.stamp = run.stamp
     }
     rec.rt.run = null
     rec.rt.measured = null
@@ -1158,7 +1179,11 @@ export class Engine extends EventEmitter {
     if (rec.files) {
       for (const [i, file] of rec.files.entries()) {
         if (!file.own) continue
-        if (await statOrNull(this._dest(rec, i)).catch(() => null)) files.push(this._dest(rec, i))
+        const dest = this._dest(rec, i)
+        const stat = await statOrNull(dest).catch(() => null)
+        // An empty file that only held the name is no use to anyone.
+        if (stat && !stat.size && file.length) await fs.rm(dest, { force: true }).catch(() => {})
+        else if (stat) files.push(dest)
         this._parents(rec, i).forEach(dir => dirs.add(dir))
       }
     }
@@ -1167,7 +1192,9 @@ export class Engine extends EventEmitter {
     await fs.rm(this._partsDir(id), { recursive: true, force: true })
     this._schedule()
     await this._changed()
-    return { files, dirs: [...dirs].sort((a, b) => b.length - a.length) }
+    const deepestFirst = [...dirs].sort((a, b) => b.length - a.length)
+    if (!files.length) await removeEmptyDirs(deepestFirst)
+    return { files, dirs: deepestFirst }
   }
 
   async setSettings (changes) {
@@ -1276,15 +1303,16 @@ export class Engine extends EventEmitter {
   }
 }
 
-const seeding = new WeakSet() // Connections to people who have it all.
+const firstGap = new WeakMap() // For each connection, the first piece they don't have.
 
 /** WebTorrent's own `isSeeder` is also true for people with only part of it. */
 function isSeeder (wire, pieceCount) {
-  if (wire.type === 'webSeed' || seeding.has(wire)) return true
+  if (wire.type === 'webSeed') return true
   if (!pieceCount) return false
-  for (let i = 0; i < pieceCount; i++) if (!wire.peerPieces.get(i)) return false
-  seeding.add(wire)
-  return true
+  let i = firstGap.get(wire) ?? 0
+  while (i < pieceCount && wire.peerPieces.get(i)) i++
+  firstGap.set(wire, i)
+  return i === pieceCount
 }
 
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : null

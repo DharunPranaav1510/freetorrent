@@ -31,6 +31,7 @@ const [folder] = await packager({
   derefSymlinks: true,
   ignore: LEAVE_OUT,
   protocols: [{ name: 'Magnet link', schemes: ['magnet'] }],
+  extendHelperInfo: { LSFileQuarantineEnabled: true }, // The engine runs in a helper.
   extendInfo: {
     LSMinimumSystemVersion: '13.0',
     // macOS checks downloaded files before opening them.
@@ -59,6 +60,8 @@ const bundle = path.join(folder, 'Undertow.app')
 await fs.access(bundle)
 
 if (process.platform === 'darwin') {
+  // Finder and iCloud can add notes to files that make signing fail.
+  execFileSync('xattr', ['-cr', bundle], { stdio: 'inherit' })
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', bundle], { stdio: 'inherit' })
   execFileSync('codesign', ['--verify', '--deep', '--strict', bundle], { stdio: 'inherit' })
   console.log('Signed for this Mac.')

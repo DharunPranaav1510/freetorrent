@@ -437,6 +437,31 @@ test('11b. a file put there while waiting, or in a skipped file’s place, is sa
   assert.equal(files.includes(path.join(dir, 'Waiting/b.bin')), false)
 })
 
+test('11c. a file saved there before the first piece arrives is safe', async () => {
+  const torrent = await makeTorrent('report.pdf', { 'report.pdf': randomBytes(60 * KB) }, { single: true })
+  await stopSender((await send(torrent)).client)
+  const { engine, dir } = await fresh()
+  const id = await add(engine, torrent)
+  await until(() => row(engine, id).status === 'looking', 'looking for peers')
+  // The name is taken, so another app has to choose a different one.
+  await assert.rejects(fs.writeFile(path.join(dir, 'report.pdf'), 'mine', { flag: 'wx' }), { code: 'EEXIST' })
+  await send(torrent)
+  await isFinished(engine, id)
+  assert.equal(sha(await fs.readFile(path.join(dir, 'report.pdf'))), sha(torrent.datas[0]))
+})
+
+test('11d. removing a torrent before anything arrives leaves nothing behind', async () => {
+  const torrent = await makeTorrent('Nothing', { 'sub/a.bin': randomBytes(60 * KB) })
+  await stopSender((await send(torrent)).client)
+  const { engine, dir } = await fresh()
+  const id = await add(engine, torrent)
+  await until(() => row(engine, id).status === 'looking', 'looking for peers')
+  assert.match(await engine.link(id), new RegExp(`^magnet:\\?xt=urn:btih:${id}&dn=Nothing&tr=http`))
+  assert.deepEqual((await engine.remove(id)).files, [])
+  assert.deepEqual(await allFiles(dir), [])
+  assert.deepEqual(await fs.readdir(dir), [])
+})
+
 test('12. files that are already there can be reused', async () => {
   const torrent = await makeTorrent('Reuse', { 'a.bin': randomBytes(600 * KB), 'b.bin': randomBytes(100 * KB) })
   const { seed } = await send(torrent)
