@@ -315,6 +315,9 @@ test('8. fast pausing and resuming never starts a torrent twice', async () => {
   await isFinished(engine, id)
   assert.equal(most, 1)
   assert.equal(engine.client.torrents.length, 1)
+  // “done” is announced once the list is saved. Leave time for a wrong second one.
+  await until(() => engine.finished.length, 'the notification')
+  await sleep(300)
   assert.equal(engine.finished.length, 1)
   assert.deepEqual(engine.logs.filter(line => /duplicate/i.test(line)), [])
   await assertFiles(path.join(dir, 'Fast'), torrent)

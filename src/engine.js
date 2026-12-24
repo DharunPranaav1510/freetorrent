@@ -16,6 +16,7 @@ import FSChunkStore from 'fs-chunk-store'
 const CELLS = 96
 const SAVE_EVERY = 30_000
 const MEASURE_EVERY = 200
+const PEERS_EACH = 100 // Connections for each torrent. WebTorrent's own default is 55.
 const CACHE_BYTES = 32 * 1024 * 1024
 const NAME_BYTES = 240
 
@@ -455,6 +456,7 @@ export class Engine extends EventEmitter {
     const client = new WebTorrent({
       tracker: { wrtc: false },
       utp: false,
+      maxConns: PEERS_EACH,
       natUpnp: this.settings.router,
       natPmp: this.settings.router,
       downloadLimit: limit(this.settings.downLimit),
@@ -917,7 +919,6 @@ export class Engine extends EventEmitter {
           onClosed: closed.resolve
         },
         storeCacheSlots: Math.min(20, Math.max(1, Math.floor(CACHE_BYTES / rec.pieceLength))),
-        strategy: 'rarest',
         deselect: true,
         bitfield: bits || undefined
       })
@@ -1238,7 +1239,7 @@ export class Engine extends EventEmitter {
         map,
         uploaded: rec.uploaded,
         goal: rec.share === 'forever' || this.settings.ratio < 0 ? null : Math.round(this.settings.ratio * size),
-        down: live ? torrent.downloadSpeed : 0,
+        down: live && !rec.finished ? torrent.downloadSpeed : 0,
         up: live ? torrent.uploadSpeed : 0,
         peers: live ? torrent.numPeers : 0
       }

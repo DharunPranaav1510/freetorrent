@@ -1,0 +1,416 @@
+// The Mac side of Undertow: the window, menus, Dock, notifications, Finder,
+// links from browsers and the Trash. Torrents themselves are in engine.js.
+
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerSaveBlocker, session, shell, utilityProcess } from 'electron'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const PAGE = path.join(HERE, 'ui', 'index.html')
+const MAX_TORRENT_FILE = 50 * 1000 * 1000
+const INTERRUPTED = 'Downloads were interrupted. Try again.'
+const ACTIVE = new Set(['finding', 'checking', 'looking', 'downloading'])
+
+let window = null
+let pageReady = false
+let quitting = false
+let latest = null // The last snapshot from the engine.
+let awake = null
+let badge = ''
+const waiting = [] // Links and files that arrived before the page was ready.
+const notes = new Set() // Keeps notifications alive until they are clicked.
+const allowedDirs = new Set() // Folders the person has picked themselves.
+
+class AppError extends Error {
+  constructor (message, code) {
+    super(message)
+    this.code = code
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The engine's process
+
+const engine = {
+  child: null,
+  ready: false,
+  restarts: 0,
+  next: 1,
+  calls: new Map(),
+  queue: [],
+
+  start () {
+    const child = utilityProcess.fork(path.join(HERE, 'engine-host.js'), [], {
+      serviceName: 'Undertow Engine',
+      // These two stop the "ws" package looking for compiled helpers we don't ship.
+      env: { ...process.env, WS_NO_BUFFER_UTIL: '1', WS_NO_UTF_8_VALIDATE: '1' }
+    })
+    this.child = child
+    child.on('message', message => this.heard(message))
+    child.once('exit', code => this.stopped(code))
+    child.postMessage({ type: 'begin', home: app.getPath('userData'), defaultDir: app.getPath('downloads') })
+  },
+
+  heard (message) {
+    if (message.type === 'ready') {
+      this.ready = true
+      this.steady = setTimeout(() => { this.restarts = 0 }, 10 * 60 * 1000)
+      for (const { data } of this.queue.splice(0)) this.child.postMessage(data)
+    } else if (message.type === 'reply') {
+      const call = this.calls.get(message.n)
+      this.calls.delete(message.n)
+      if (message.ok) call?.resolve(message.value)
+      else call?.reject(Object.assign(new AppError(message.error.message, message.error.code), { id: message.error.id }))
+    } else if (message.type === 'snapshot') {
+      latest = message.data
+      tell({ type: 'snapshot', data: latest })
+      updateMac()
+    } else if (message.type === 'done') {
+      finished(message.info)
+    } else if (message.type === 'log') {
+      console.log(message.line)
+    }
+  },
+
+  stopped (code) {
+    this.child = null
+    this.ready = false
+    this.queue = []
+    clearTimeout(this.steady)
+    for (const call of this.calls.values()) call.reject(new AppError(INTERRUPTED))
+    this.calls.clear()
+    if (quitting) return
+    console.log(`The engine stopped (${code}).`)
+    if (this.restarts >= 5) {
+      tell({ type: 'stopped' })
+      return
+    }
+    this.restarts++
+    setTimeout(() => { if (!quitting) this.start() }, 500 * 2 ** (this.restarts - 1))
+  },
+
+  call (command, ...args) {
+    return new Promise((resolve, reject) => {
+      if (!this.child && this.restarts >= 5) return reject(new AppError(INTERRUPTED))
+      const n = this.next++
+      const data = { n, command, args }
+      this.calls.set(n, { resolve, reject })
+      if (this.ready) this.child.postMessage(data)
+      else this.queue.push({ data })
+    })
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The window
+
+function tell (message) {
+  if (pageReady && window && !window.isDestroyed()) window.webContents.send('undertow', message)
+}
+
+function openWindow () {
+  if (window) {
+    if (window.isMinimized()) window.restore()
+    window.show()
+    window.focus()
+    return
+  }
+  window = new BrowserWindow({
+    width: 940,
+    height: 680,
+    minWidth: 620,
+    minHeight: 420,
+    show: false,
+    title: 'Undertow',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 18, y: 20 },
+    backgroundColor: '#ffffff',
+    webPreferences: {
+      preload: path.join(HERE, 'preload.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false
+    }
+  })
+  window.once('ready-to-show', () => window.show())
+  // Closing only hides the window, so downloads and the Dock's progress carry on.
+  window.on('close', event => {
+    if (quitting) return
+    event.preventDefault()
+    window.hide()
+  })
+  window.on('closed', () => {
+    window = null
+    pageReady = false
+  })
+  window.webContents.on('did-navigate', () => { pageReady = false })
+  window.webContents.on('render-process-gone', (event, details) => {
+    console.log(`The page stopped (${details.reason}).`)
+    pageReady = false
+    if (!quitting) window.reload()
+  })
+  window.loadFile(PAGE)
+}
+
+/** No page may open windows, go elsewhere or ask for permissions. */
+function lockDown () {
+  session.defaultSession.setPermissionRequestHandler((contents, permission, answer) => answer(false))
+  session.defaultSession.setPermissionCheckHandler(() => false)
+  app.on('web-contents-created', (event, contents) => {
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    contents.on('will-navigate', e => e.preventDefault())
+    contents.on('will-attach-webview', e => e.preventDefault())
+  })
+}
+
+// ---------------------------------------------------------------------------
+// What the page may ask for
+
+const isId = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value)
+
+function check (good) {
+  if (!good) throw new AppError('That didn’t work. Try again.')
+}
+
+function checkDir (dir) {
+  check(typeof dir === 'string' && (allowedDirs.has(dir) || dir === latest?.settings.dir || dir === app.getPath('downloads')))
+}
+
+const commands = {
+  async hello () {
+    pageReady = true
+    if (latest) tell({ type: 'snapshot', data: latest })
+    if (waiting.length) tell({ type: 'add', items: waiting.splice(0) })
+    return { home: app.getPath('home') }
+  },
+  preview (input) {
+    check(typeof input === 'string' ? input.length < 100_000 : input instanceof Uint8Array && input.byteLength < MAX_TORRENT_FILE)
+    return engine.call('preview', input)
+  },
+  previewReady (key) { check(isId(key)); return engine.call('previewReady', key) },
+  cancelPreview (key) { check(key === undefined || isId(key)); return engine.call('cancelPreview', key) },
+  checkDir (dir, key) { checkDir(dir); check(isId(key)); return engine.call('checkDir', dir, key) },
+  confirm (choice) {
+    check(choice && isId(choice.key) && (choice.selected === null || (Array.isArray(choice.selected) && choice.selected.every(Number.isInteger))))
+    checkDir(choice.dir)
+    return engine.call('confirm', { key: choice.key, dir: choice.dir, selected: choice.selected, reuse: choice.reuse === true })
+  },
+  pause (id) { check(isId(id)); return engine.call('pause', id) },
+  resume (id) { check(isId(id)); return engine.call('resume', id) },
+  select (id, files) {
+    check(isId(id) && Array.isArray(files) && files.every(Number.isInteger))
+    return engine.call('select', id, files)
+  },
+  open (id) { check(id === null || isId(id)); return engine.call('open', id) },
+  setSettings (changes) {
+    check(changes && typeof changes === 'object')
+    if (changes.dir !== undefined) checkDir(changes.dir)
+    return engine.call('setSettings', changes)
+  },
+  async openFile (id, index) {
+    check(isId(id) && Number.isInteger(index))
+    const problem = await shell.openPath(await engine.call('locate', id, index))
+    if (problem) throw new AppError('No app on this Mac can open that file. Use Show in Finder instead.')
+  },
+  async show (id) {
+    check(isId(id))
+    shell.showItemInFolder(await engine.call('locate', id))
+  },
+  async remove (id, trash) {
+    check(isId(id))
+    const { files, dirs } = await engine.call('remove', id)
+    if (trash !== true) return
+    let failed = 0
+    for (const file of files) await shell.trashItem(file).catch(() => { failed++ })
+    await engine.call('removeEmptyDirs', dirs)
+    if (failed) throw new AppError(failed === files.length ? 'The files couldn’t be moved to the Trash. They are still in their folder.' : 'Some files couldn’t be moved to the Trash. They are still in their folder.')
+  },
+  async chooseDir (current) {
+    const result = await dialog.showOpenDialog(window, {
+      defaultPath: typeof current === 'string' ? current : undefined,
+      buttonLabel: 'Choose',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (result.canceled) return null
+    allowedDirs.add(result.filePaths[0])
+    return result.filePaths[0]
+  },
+  chooseTorrent () { return chooseTorrent() },
+  opensMagnets () { return app.isDefaultProtocolClient('magnet') },
+  openMagnets () { return app.setAsDefaultProtocolClient('magnet') }
+}
+
+ipcMain.handle('undertow', async (event, command, args) => {
+  try {
+    if (!window || event.senderFrame !== window.webContents.mainFrame) throw new Error('Not allowed')
+    if (!Object.hasOwn(commands, command) || !Array.isArray(args)) throw new Error('Unknown command')
+    return { ok: true, value: await commands[command](...args) }
+  } catch (err) {
+    return { ok: false, message: err.message, code: err.code, id: err.id }
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Links and files from browsers and Finder
+
+function deliver (items) {
+  if (!items.length) return
+  if (app.isReady()) openWindow()
+  if (pageReady) tell({ type: 'add', items })
+  else waiting.push(...items)
+}
+
+async function readTorrentFile (file) {
+  try {
+    const { size } = await fs.stat(file)
+    if (size >= MAX_TORRENT_FILE) return { error: 'That file is too big to be a torrent.' }
+    return { bytes: new Uint8Array(await fs.readFile(file)) }
+  } catch {
+    return { error: 'That file couldn’t be opened.' }
+  }
+}
+
+const openFiles = async files => deliver(await Promise.all(files.map(readTorrentFile)))
+
+function openArguments (argv) {
+  deliver(argv.filter(arg => /^magnet:/i.test(arg)).map(text => ({ text })))
+  const files = argv.filter(arg => /\.torrent$/i.test(arg) && !arg.startsWith('-'))
+  if (files.length) openFiles(files)
+}
+
+async function chooseTorrent () {
+  openWindow()
+  const result = await dialog.showOpenDialog(window, {
+    buttonLabel: 'Open',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Torrent files', extensions: ['torrent'] }]
+  })
+  if (result.canceled) return false
+  await openFiles(result.filePaths)
+  return true
+}
+
+// ---------------------------------------------------------------------------
+// Dock, notifications and sleep
+
+function updateMac () {
+  const active = latest.list.filter(row => !row.finished && ACTIVE.has(row.status))
+  const text = active.length ? String(active.length) : ''
+  if (text !== badge) {
+    badge = text
+    app.dock?.setBadge(text)
+  }
+  if (window && !window.isDestroyed()) {
+    const size = active.reduce((sum, row) => sum + row.size, 0)
+    const have = active.reduce((sum, row) => sum + row.have, 0)
+    window.setProgressBar(size ? Math.min(1, have / size) : -1)
+  }
+  const stayAwake = latest.settings.awake && active.length > 0
+  if (stayAwake && awake === null) {
+    awake = powerSaveBlocker.start('prevent-app-suspension')
+  } else if (!stayAwake && awake !== null) {
+    powerSaveBlocker.stop(awake)
+    awake = null
+  }
+}
+
+function finished (info) {
+  app.dock?.downloadFinished(info.path)
+  if (!Notification.isSupported()) return
+  const note = new Notification({ title: 'Download finished', body: info.name })
+  notes.add(note)
+  note.on('click', () => {
+    notes.delete(note)
+    engine.call('locate', info.id).then(file => shell.showItemInFolder(file), () => openWindow())
+  })
+  note.on('close', () => notes.delete(note))
+  note.show()
+}
+
+// ---------------------------------------------------------------------------
+// Menus
+
+function buildMenu () {
+  const ask = name => () => {
+    openWindow()
+    if (pageReady) tell({ type: 'command', name })
+    else waiting.push({ command: name })
+  }
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    {
+      label: 'Undertow',
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: ask('settings') },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' }
+      ]
+    },
+    {
+      label: 'File',
+      submenu: [
+        { label: 'Add Magnet Link…', accelerator: 'CmdOrCtrl+N', click: ask('add') },
+        { label: 'Open Torrent File…', accelerator: 'CmdOrCtrl+O', click: () => chooseTorrent() },
+        { type: 'separator' },
+        { label: 'Pause All', click: () => engine.call('pauseAll').catch(() => {}) },
+        { label: 'Resume All', click: () => engine.call('resumeAll').catch(() => {}) },
+        { type: 'separator' },
+        { role: 'close' }
+      ]
+    },
+    { role: 'editMenu' },
+    { role: 'windowMenu' }
+  ]))
+}
+
+// ---------------------------------------------------------------------------
+// Starting and quitting
+
+if (!app.requestSingleInstanceLock()) {
+  app.exit()
+} else {
+  app.on('second-instance', (event, argv) => {
+    if (app.isReady()) openWindow()
+    openArguments(argv.slice(1))
+  })
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    if (/^magnet:/i.test(url)) deliver([{ text: url }])
+  })
+  app.on('open-file', (event, file) => {
+    event.preventDefault()
+    openFiles([file])
+  })
+  app.on('activate', openWindow)
+  app.on('window-all-closed', () => {}) // Downloads carry on without a window.
+
+  app.on('before-quit', event => {
+    if (quitting) return
+    event.preventDefault()
+    quitting = true
+    const giveUp = new Promise(resolve => setTimeout(resolve, 6000))
+    const saved = engine.child ? engine.call('close').catch(() => {}) : null
+    Promise.race([saved, giveUp]).then(() => {
+      engine.child?.kill()
+      app.quit()
+    })
+  })
+
+  app.whenReady().then(() => {
+    lockDown()
+    nativeTheme.themeSource = 'light' // Undertow has a light look only, for now.
+    buildMenu()
+    engine.start()
+    openWindow()
+    openArguments(process.argv.slice(1))
+  })
+}

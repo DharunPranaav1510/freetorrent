@@ -59,7 +59,7 @@ Buttons are pills. Fields and icon buttons have 8 px corners, rows and menus 10 
 - **Alerts** (remove, errors). Narrow and centred with the app icon and stacked buttons, like the Mac's own.
 - **Right-click menu.** The same actions as the row's buttons, with the chosen line in orange.
 - **Menu bar, Dock and notifications.** Drawn by macOS, so they keep the Mac's own look.
-- **Icon.** Five white columns forming a down arrow on orange, with faint cells above, like the piece map.
+- **Icon.** Five white columns forming a down arrow on orange, with faint cells above, like the piece map. The artwork is `assets/icon.svg`; `src/ui/icon.svg` is a copy for the dialogs.
 
 ## Movement
 

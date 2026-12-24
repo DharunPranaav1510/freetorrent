@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Undertow</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="window">
+    <header class="toolbar">
+      <h1>Undertow</h1>
+      <div class="speeds" id="speeds"></div>
+      <button type="button" class="button plain" id="settings">Settings</button>
+      <button type="button" class="button main" id="add">Add torrent</button>
+    </header>
+    <ul class="list" id="list" aria-label="Torrents" hidden></ul>
+    <section class="empty" id="empty" hidden>
+      <canvas id="wave" aria-hidden="true"></canvas>
+      <h2>Nothing downloading</h2>
+      <p>Drop a .torrent file here, or copy a magnet link and press ⌘V.</p>
+    </section>
+  </div>
+  <div class="drop" id="drop" hidden><span class="mark"></span>Drop to add</div>
+</body>
+</html>
