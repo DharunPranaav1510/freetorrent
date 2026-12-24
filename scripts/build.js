@@ -9,7 +9,7 @@ import { packager } from '@electron/packager'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const LEAVE_OUT = [
-  /^\/(test|scripts|stubs|assets|dist)(\/|$)/,
+  /^\/(test|scripts|stubs|assets|design|dist)(\/|$)/,
   /^\/\.(?!$)/, // .git, .gitignore, .npmrc
   /^\/package-lock\.json$/,
   /\/prebuilds(\/|$)/,

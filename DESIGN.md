@@ -2,7 +2,26 @@
 
 White, with vibrant orange. Bright, calm and compact: a carefully made Mac app rather than a tool for developers. The starting point was the bright orange on clean white of [KG Foods](https://www.kgfoods.co.in): its white top bar, solid orange pill button, thin-line icons and fine grey separators.
 
-Every value below is set once, at the top of `src/ui/theme.css`, and used by name everywhere else. Change it there and the whole app follows.
+This page is the reason behind the look. The look itself lives in four places:
+
+| Where | What |
+|---|---|
+| `src/ui/theme.css` | Every colour, size, corner, shadow and speed, set once by name, and the shared parts made from them |
+| `src/ui/kit.js` | The functions that make those parts |
+| `design/kit/` | The UI kit: every name and part, when to use it, its code, and the whole app with sample torrents. Open it with `npm run kit` |
+| `test/design.test.js` | Fails if something strays: a colour without a name, teal, words that are hard to read, a gap in the dark theme |
+
+**Something new?** Look in the kit first. If a part is there, use it. If not, build it from the names in `theme.css`. If a second screen needs it too, move it to `kit.js` and `theme.css`, and add it to `design/kit/parts.js` (or `tokens.js` for a new name).
+
+## What Undertow is like
+
+- **Bright.** Mostly white, with one strong orange.
+- **Calm.** It says what is happening, once, and doesn't ask for attention.
+- **Compact.** Much on one screen, and still easy to read.
+- **Friendly.** Plain words. Nobody needs to know how torrents work.
+- **Careful.** Nothing is deleted, sent or replaced without asking.
+
+Its own shape is the **wave of upright cells**: in the icon, the piece map and the empty window. Use it for Undertow itself, not as decoration on other things.
 
 ## Three rules
 
@@ -29,22 +48,31 @@ Every value below is set once, at the top of `src/ui/theme.css`, and used by nam
 
 `--orange-ink`, `--bad-ink` and the pale tints are additions to the chosen palette. `#FF6B00` as small text on white has a contrast of about 2.9 to 1, and 4.5 to 1 is the usual minimum, so small orange words use the darker shade. White on the orange button has the same 2.9 to 1. It is kept because it is the look that was asked for, with heavier lettering to help.
 
-There is no teal or cyan anywhere.
+There is no teal or cyan anywhere. The full list of names, with what each is for, is in the kit.
+
+Green, yellow and red always come with an icon and words that say the same thing. Yellow on its pale tint has a contrast of about 2.1 to 1, so it must never be the only sign.
 
 ## Lettering
 
 The Mac's own font, SF Pro. Numbers have a steady width, so they don't jump about.
 
-| Use | Size and weight |
-|---|---|
-| Empty window title | 20 px bold |
-| Dialog title | 16 px bold |
-| App name | 15 px bold |
-| Torrent name | 13 px semibold |
-| Buttons, files, settings | 13 px |
-| Status line, sizes | 12 px |
+| Name | Size and weight | Use |
+|---|---|---|
+| `--size-hero` | 20 px bold | Empty window title |
+| `--size-title` | 16 px bold | Dialog title |
+| `--size-app` | 15 px bold | App name |
+| `--size-body` | 13 px, semibold for torrent names | Names, buttons, files, settings |
+| `--size-small` | 12 px | Status line, sizes |
 
-## Shapes
+## Space and shapes
+
+| Name | Value | Between |
+|---|---|---|
+| `--gap-icon` | 6 px | An icon and its word |
+| `--gap` | 8 px | Things that belong together |
+| `--gap-part` | 14 px | Parts of a dialog |
+| `--edge`, `--edge-dialog` | 16 px, 20 px | The side of a window or dialog, and what is in it |
+| `--indent` | 24 px | One step further in |
 
 Buttons are pills. Fields and icon buttons have 8 px corners, rows and menus 10 px, dialogs 16 px. The top bar is 52 px high. Focus is a 2 px orange ring set 2 px away from the button.
 
@@ -86,6 +114,50 @@ Movement answers something you did, or shows that something changed. It is short
 
 The two curves are `--spring` and `--glide` in `theme.css`; `play()` in `kit.js` runs the rest. With "Reduce motion" on in macOS, nothing moves.
 
-## Dark mode
+## How it behaves
 
-Undertow is always light for now. If a dark theme is added later, it keeps the orange and uses warm charcoal, not blue-black: window `#1D1B1A`, raised `#272523`, lines `#35322F`, text `#F3F0ED`, soft text `#A8A29C`, orange `#FF7A1A`, pale orange `#40291A`.
+1. **One next step.** At most one orange button in a window or dialog, on the right, or on top in an alert.
+2. **Ask before what can't be undone.** The safe answer is the orange one, the one that deletes has red words, and there is always "Cancel".
+3. **Say it in the right place.** Something to choose: a dialog. Something went wrong: beside the field, or an alert. Good news: a small message, which goes away. Never put an error in a small message.
+4. **Answer straight away.** Settings apply as they change. If something takes time, show that it started, and let people carry on.
+5. **Design every state.** Empty, busy, wrong, finished and not possible. An empty place says what it is and what to do next.
+6. **Everything works from the keyboard.** The focus ring is always visible, Escape closes what is open, and icon buttons have a `title` and an `aria-label`.
+7. **The smallest window counts.** 620 by 420 px. Long names are cut with "…" (`.cut`), and the full name is in the `title`.
+
+## Words
+
+Write as you would speak to a friend who has never used a torrent.
+
+- Say what happened, then what to do: "There isn't enough space in this folder. Free up 3.9 GB or choose another one."
+- Titles of alerts start with what didn't work: "Couldn't add that torrent". No "Error", no codes, no "Oops", no exclamation marks.
+- A button says what it does: "Keep files", "Move files to Trash". Not "OK" or "Yes", unless there is only one button.
+- Only the first word has a capital. No full stop on buttons, titles or status lines, unless there are two sentences.
+- No words from inside the app: "Finding the file list", not "Fetching metadata". *Seeder*, *leecher* and *ratio* are kept, with an explanation when you point at them.
+- Whole words and units: "2 min left", "3.9 GB of 5.9 GB, 66%". Always rounded down. Use the functions in `format.js`.
+- Curly quotes and apostrophes in the app: ’ “ ”.
+
+## What kit.js offers
+
+| Function | What it does |
+|---|---|
+| `h` | Makes an element. Text is always added as text, never as HTML |
+| `icon`, `ICONS` | An icon by name. 15 px in buttons, 16 px in marks |
+| `button` | A button. Add `main`, `plain`, `small` or `danger` |
+| `showDialog` | A dialog. The promise ends with what was chosen |
+| `alertBox` | A short alert with one button |
+| `notice` | A line with a red or, with `warn`, yellow sign |
+| `showMenu`, `closeMenu` | A right-click menu |
+| `toast` | A small message that goes away. Needs `<div class="toasts" id="toasts" role="status">` in the page |
+| `play`, `pop`, `unfold` | Movement: any, an icon arriving, something opening or closing |
+| `setText`, `dialogOpen` | Changes text only if it is different; says whether a dialog is open |
+| `BADGE` | The address of the app's icon |
+
+A new window links `theme.css`, imports `kit.js`, and has one stylesheet of its own for its layout.
+
+## Dark theme
+
+Undertow's main window is always light for now. The dark theme is there for windows that need it, such as one that plays video: put `class="dark"` on `<html>`, and every part follows. It keeps the orange, on warm charcoal instead of blue-black. Words on orange turn dark there, because the orange is lighter.
+
+The names describe the light theme, so in the dark one `--white` is charcoal and `--peach` is a deep orange-brown.
+
+Something that follows a picture or album art may tint its background only. Words, buttons and progress keep their own names, and must still be easy to read on the tint.
