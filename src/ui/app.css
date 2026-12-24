@@ -108,12 +108,7 @@
 .file .link { flex: none; width: 38px; text-align: right; }
 .saved { margin-top: var(--s2); color: var(--soft); font: var(--t-small); }
 
-/* Empty window and dropping --------------------------------------------- */
-
-.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px 32px; text-align: center; }
-.empty canvas { width: 264px; height: 88px; }
-.empty h2 { margin-top: 24px; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -0.02em; }
-.empty p { margin-top: 4px; color: var(--soft); }
+/* Dropping --------------------------------------------------------------- */
 
 .drop { position: absolute; inset: var(--h-bar) 0 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); background: var(--white); font: var(--t-large); font-weight: 700; letter-spacing: var(--tight); pointer-events: none; }
 .drop::before { content: ""; position: absolute; inset: var(--edge); z-index: -1; border: 2px dashed var(--orange); border-radius: var(--r-dialog); background: var(--peach); }
