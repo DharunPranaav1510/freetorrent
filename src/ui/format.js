@@ -63,7 +63,8 @@ export function status (row) {
     case 'downloading': {
       const left = timeLeft(row.left)
       const from = people(row.swarm)
-      return `Downloading${from && ` from ${from}`}${left && `, ${left}`}`
+      if (!left) return `Downloading${from && ` from ${from}`}`
+      return `Downloading, ${left}${from && `, from ${from}`}`
     }
     case 'sharing': {
       // Seeders have it all already, so they take nothing from us.
@@ -89,6 +90,21 @@ export function progress (row) {
 export function barLevel (row) {
   if (row.status === 'sharing') return row.goal ? Math.min(1, row.uploaded / row.goal) : 1
   return row.size ? Math.min(1, row.have / row.size) : 0
+}
+
+/** The filters above the list. Every torrent is in "All" and in one other. */
+export const FILTERS = [
+  { id: 'all', label: 'All', none: 'No torrents.', has: () => true },
+  { id: 'downloading', label: 'Downloading', none: 'Nothing is downloading.', has: row => !row.finished && row.status !== 'paused' },
+  { id: 'finished', label: 'Finished', none: 'Nothing has finished yet.', has: row => row.finished && row.status !== 'paused' },
+  { id: 'paused', label: 'Paused', none: 'Nothing is paused.', has: row => row.status === 'paused' }
+]
+
+/** Whether every word typed in the search field is somewhere in the name. */
+export function matches (name, search) {
+  const plain = text => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+  const inside = plain(name)
+  return plain(search).split(/\s+/).every(word => inside.includes(word))
 }
 
 /** /Users/me/Downloads becomes ~/Downloads. */

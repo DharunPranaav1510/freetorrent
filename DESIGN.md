@@ -56,16 +56,34 @@ Buttons are pills. Fields and icon buttons have 8 px corners, rows and menus 10 
 - **Piece map.** In the open row, under the bar. 96 cells that fill from the bottom as their pieces arrive. Parts you skipped are a thin grey line.
 - **Open row.** The arrow sits before the name and turns down. Everything inside the torrent is one step (24 px) further in, and the files are one more step in, under "All files".
 - **Facts.** In the open row, under the piece map: seeders, leechers, uploaded and ratio. "3 of 120" means connected to 3 out of the 120 the tracker knows. The tracker's number is left out when it doesn't give one.
+- **Speed graph.** In the open row: the last minute, down in orange, up in green once it is big enough to see. It is hidden when nothing has moved.
+- **Filters.** Under the top bar: All, Downloading, Finished and Paused, each with its count. A pale orange pill slides to the chosen one. On the right are search (⌘F) and "Pause all", which turns into "Resume all" when nothing is running.
+- **Small messages.** A white pill at the bottom of the window, for a finished download or a copied link. It goes away by itself, and waits while the pointer is on it.
 - **Speeds.** An orange arrow for down, a grey one for up, with the number in dark text.
 - **Sheets** (add, confirm, settings). Title at the top left, buttons in a pale footer, main button on the right.
 - **Alerts** (remove, errors). Narrow and centred with the app icon and stacked buttons, like the Mac's own.
-- **Right-click menu.** The same actions as the row's buttons, with the chosen line in orange.
+- **Right-click menu.** The same actions as the row's buttons, plus "Copy magnet link". The chosen line is pale orange with dark orange words.
 - **Menu bar, Dock and notifications.** Drawn by macOS, so they keep the Mac's own look.
 - **Icon.** Five white columns forming a down arrow on orange, with faint cells above, like the piece map. The artwork is `assets/icon.svg`; `src/ui/icon.svg` is a copy for the dialogs.
 
 ## Movement
 
-Colours change in 120 ms and bars slide in 300 ms. With "Reduce motion" on, nothing moves.
+Movement answers something you did, or shows that something changed. It is short, and never in the way of the next click.
+
+| What | How |
+|---|---|
+| Buttons | Shrink a little when pressed and spring back. The plus and the cross turn under the pointer |
+| Pause and play | The new icon pops in |
+| Opening a torrent | The arrow turns and the contents unfold in 220 ms. Closing folds them away |
+| New torrent, removed torrent | Slides in, folds away |
+| Status changes | The round mark changes colour and its icon pops |
+| Progress bar | Slides as data arrives, with a soft light running along it while downloading |
+| Looking for peers | The magnifying glass drifts |
+| Dialogs, menus, small messages | Rise into place |
+| Wrong link | The field shakes once |
+| Empty window | The wave fills from left to right, once |
+
+The two curves are `--spring` and `--glide` in `app.css`; `play()` in `app.js` runs the rest. With "Reduce motion" on in macOS, nothing moves.
 
 ## Dark mode
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { barLevel, connected, percent, progress, ratio, shortPath, size, speed, status, timeLeft } from '../src/ui/format.js'
+import { barLevel, connected, FILTERS, matches, percent, progress, ratio, shortPath, size, speed, status, timeLeft } from '../src/ui/format.js'
 
 test('20. sizes use decimal units', () => {
   assert.equal(size(0), '0 bytes')
@@ -45,13 +45,25 @@ test('20. times read naturally', () => {
 test('20. every status has its own words', () => {
   const row = { swarm: { seeders: 2, leechers: 1 }, left: 720, uploaded: 340e6, goal: 821e6, error: 'Oh no.' }
   const say = (name, extra) => status({ ...row, status: name, ...extra })
-  assert.equal(say('downloading'), 'Downloading from 2 seeders and 1 leecher, 12 min left')
+  assert.equal(say('downloading'), 'Downloading, 12 min left, from 2 seeders and 1 leecher')
   assert.equal(say('downloading', { swarm: { seeders: 1, leechers: 0 }, left: null }), 'Downloading from 1 seeder')
   assert.equal(say('sharing'), 'Sharing with 1 leecher, sent back 340 MB of 821 MB')
   assert.equal(say('sharing', { swarm: null, goal: null }), 'Ready to share, sent back 340 MB')
   assert.equal(say('error'), 'Oh no.')
   const all = ['finding', 'checking', 'queued', 'looking', 'downloading', 'sharing', 'paused', 'done', 'error'].map(name => say(name))
   assert.equal(new Set(all.filter(Boolean)).size, 9)
+})
+
+test('20. filters and search', () => {
+  const inside = row => FILTERS.filter(filter => filter.has(row)).map(filter => filter.id)
+  assert.deepEqual(inside({ status: 'queued', finished: false }), ['all', 'downloading'])
+  assert.deepEqual(inside({ status: 'error', finished: false }), ['all', 'downloading'])
+  assert.deepEqual(inside({ status: 'sharing', finished: true }), ['all', 'finished'])
+  assert.deepEqual(inside({ status: 'paused', finished: true }), ['all', 'paused'])
+  assert.ok(matches('Ubuntu-24.04-desktop.iso', 'desk ubuntu'))
+  assert.ok(matches('Caf\u00e9 music', 'cafe'))
+  assert.ok(matches('Anything', '  '))
+  assert.ok(!matches('Fedora', 'ubuntu'))
 })
 
 test('20. seeders and ratios', () => {

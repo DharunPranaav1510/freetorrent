@@ -1,7 +1,7 @@
 // Everything in the window. Names from torrents only ever reach the page as
 // text, never as HTML.
 
-import { barLevel, connected, progress, ratio, shortPath, size, speed, status } from './format.js'
+import { barLevel, connected, FILTERS, matches, progress, ratio, shortPath, size, speed, status } from './format.js'
 
 const $ = id => document.getElementById(id)
 const MAX_TORRENT_FILE = 50 * 1000 * 1000
@@ -9,7 +9,11 @@ const MAX_TORRENT_FILE = 50 * 1000 * 1000
 let home = ''
 let state = null // The last snapshot.
 let openId = null
+let filter = FILTERS[0]
+let search = ''
 const rows = new Map()
+const history = new Map() // The last minute of speeds, for each torrent.
+const MINUTE = 60
 
 /** Asks the app to do something. Throws an error with readable words. */
 async function ask (command, ...args) {
@@ -44,6 +48,7 @@ const ICONS = {
   look: 'M7.2 3a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4M10.4 10.4l2.8 2.8',
   check: 'M13.5 8a5.5 5.5 0 1 1-3.6-5.2M5.8 8.2l1.7 1.7 3-3.6',
   warn: 'M8 4v5M8 11.9v.1',
+  link: 'M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.4 8.9a2.6 2.6 0 0 0 3.7 3.7l.9-.9',
   retry: 'M13 8a5 5 0 1 1-1.6-3.7M13 2.2v2.6h-2.6',
   folder: 'M2 4.4c0-.6.4-1 1-1h3l1.5 1.6H13c.6 0 1 .4 1 1v5.6c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z',
   remove: 'm4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6',
@@ -61,6 +66,22 @@ function icon (name, pixels = 15, weight = 1.6) {
   line.setAttribute('d', ICONS[name])
   svg.append(line)
   return svg
+}
+
+/** Plays a short animation, unless the Mac is set to reduce motion. Resolves when it ends. */
+function play (el, frames, options) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve()
+  return el.animate(frames, { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', ...options }).finished.catch(() => {})
+}
+const pop = el => play(el, { transform: ['scale(0.4)', 'scale(1.18)', 'scale(1)'], opacity: [0, 1, 1] }, { duration: 260 })
+
+/** Slides something open, or closed when `reverse` is set. */
+function unfold (el, reverse = false) {
+  const { marginTop, marginBottom, paddingTop, paddingBottom } = getComputedStyle(el)
+  el.classList.add('folding')
+  const closed = { height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }
+  const open = { height: `${el.offsetHeight}px`, marginTop, marginBottom, paddingTop, paddingBottom, opacity: 1 }
+  return play(el, reverse ? [open, closed] : [closed, open], { duration: 220 }).then(() => el.classList.remove('folding'))
 }
 
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text }
@@ -118,15 +139,46 @@ function drawMap (canvas, map) {
   }
 }
 
-/** The decoration in an empty window: the piece map as a wave. */
-function drawWave (canvas) {
+/** The last minute of speeds: down as an orange area, up as a green line. */
+function drawGraph (canvas, past) {
+  const { pen, width, height, colour } = canvasPen(canvas)
+  if (!width) return
+  const top = Math.max(20_000, ...past.down, ...past.up) * 1.1
+  const step = width / (MINUTE - 1)
+  const trace = list => {
+    pen.beginPath()
+    list.forEach((value, i) => pen.lineTo(width - (list.length - 1 - i) * step, height - 1 - value / top * (height - 3)))
+  }
+  pen.lineWidth = 1.5
+  pen.lineJoin = 'round'
+  trace(past.down)
+  pen.strokeStyle = colour('--orange')
+  pen.stroke()
+  pen.lineTo(width, height)
+  pen.lineTo(width - (past.down.length - 1) * step, height)
+  pen.globalAlpha = 0.6
+  pen.fillStyle = colour('--peach')
+  pen.globalCompositeOperation = 'destination-over'
+  pen.fill()
+  pen.globalCompositeOperation = 'source-over'
+  pen.globalAlpha = 1
+  if (Math.max(...past.up) > top / 20) {
+    trace(past.up)
+    pen.strokeStyle = colour('--good')
+    pen.stroke()
+  }
+}
+
+/** The decoration in an empty window: the piece map as a wave. `rise` goes from 0 to 1. */
+function drawWave (canvas, rise = 1) {
   const { pen, width, height, colour } = canvasPen(canvas)
   if (!width) return
   const [empty, full] = ['--track', '--orange'].map(colour)
   const step = 11
   const bar = 7
   for (let i = 0; i * step + bar <= width; i++) {
-    const tall = height * (0.54 + 0.23 * Math.sin(i / 2.6 - 1) + 0.06 * Math.sin(i * 1.3))
+    const here = 1 - (1 - Math.min(1, Math.max(0, rise * 1.8 - i * step / width * 0.8))) ** 3
+    const tall = Math.max(bar, here * height * (0.54 + 0.23 * Math.sin(i / 2.6 - 1) + 0.06 * Math.sin(i * 1.3)))
     for (const [style, y, length] of [[empty, 0, height], [full, height - tall, tall]]) {
       pen.fillStyle = style
       pen.beginPath()
@@ -134,6 +186,36 @@ function drawWave (canvas) {
       pen.fill()
     }
   }
+}
+
+/** The wave fills from left to right when the empty window appears. */
+function raiseWave (canvas) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return drawWave(canvas)
+  const start = performance.now()
+  const frame = now => {
+    const rise = Math.min(1, Math.max(0, now - start) / 900)
+    drawWave(canvas, rise)
+    if (rise < 1 && !$('empty').hidden) requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+}
+
+/** A small message at the bottom of the window that goes away by itself. */
+function toast (glyph, text, action) {
+  const el = h('div', { class: 'toast' }, h('span', { class: 'mark' }, icon(glyph, 13, 2)), h('span', { class: 'cut' }, text))
+  const leave = () => {
+    clearTimeout(timer)
+    play(el, { opacity: [1, 0], transform: ['none', 'translateY(6px)'] }, { duration: 140, fill: 'forwards' }).then(() => el.remove())
+  }
+  let timer = setTimeout(leave, action ? 6000 : 2500)
+  if (action) {
+    el.append(h('button', { type: 'button', class: 'link', onclick: () => { leave(); action.run() } }, action.label))
+    el.addEventListener('pointerenter', () => clearTimeout(timer))
+    el.addEventListener('pointerleave', () => { timer = setTimeout(leave, 2000) })
+  }
+  $('toasts').append(el)
+  if ($('toasts').children.length > 3) $('toasts').firstElementChild.remove()
+  play(el, { opacity: [0, 1], transform: ['translateY(14px) scale(0.96)', 'none'] }, { duration: 260 })
 }
 
 // ---------------------------------------------------------------------------
@@ -150,23 +232,24 @@ function mainAction (row) {
 }
 
 const act = (command, ...args) => ask(command, ...args).catch(err => alertBox('That didn’t work', err.message))
+const copyLink = id => ask('copyLink', id).then(() => toast('link', 'Magnet link copied'), err => alertBox('That didn’t work', err.message))
 
 function makeRow (id) {
   const view = { id, row: null, details: null }
   const mark = h('span', { class: 'mark', 'aria-hidden': 'true' })
   const label = h('span', { class: 'cut' })
   const name = h('button', { type: 'button', class: 'name', onclick: () => toggle(id) }, icon('arrow', 12, 1.9), label)
-  const tool = (glyph, onclick) => h('button', { type: 'button', class: 'tool', onclick }, ...(glyph ? [icon(glyph)] : []))
+  const tool = (glyph, onclick, kind = '') => h('button', { type: 'button', class: `tool ${kind}`, onclick }, ...(glyph ? [icon(glyph)] : []))
   const main = tool(null, () => act(mainAction(view.row).command, id))
   const show = tool('folder', () => act('show', id))
-  const remove = tool('remove', () => removeDialog(view.row))
+  const remove = tool('remove', () => removeDialog(view.row), 'remove')
   const fill = h('i')
   const bar = h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, fill)
   const words = h('span', { class: 'cut' })
   const amount = h('span')
   const down = speedLabel('down', 11)
   const up = speedLabel('up', 11)
-  const el = h('li', { class: 'row', oncontextmenu: event => rowMenu(event, view.row) },
+  const el = h('li', { class: 'row', 'data-id': id, oncontextmenu: event => rowMenu(event, view.row) },
     mark,
     h('div', {},
       h('div', { class: 'head' }, name, h('div', { class: 'tools' }, main, show, remove)),
@@ -176,19 +259,24 @@ function makeRow (id) {
   )
 
   view.el = el
+  view.focus = () => name.focus()
   view.update = row => {
     const before = view.row
     view.row = row
     if (before?.status !== row.status) {
       el.dataset.status = row.status
       mark.replaceChildren(icon(MARKS[row.status], 16, 1.9))
+      if (before && MARKS[before.status] !== MARKS[row.status]) pop(mark.firstChild)
       bar.hidden = row.status === 'done'
     }
     if (before?.status !== row.status || before.name !== row.name) {
       const action = mainAction(row)
       setText(label, row.name)
       label.title = row.name
-      main.replaceChildren(icon(action.icon))
+      if (!before || mainAction(before).icon !== action.icon) {
+        main.replaceChildren(icon(action.icon))
+        if (before) pop(main.firstChild)
+      }
       for (const [tip, target] of [[action.label, main], ['Show in Finder', show], ['Remove', remove]]) {
         target.title = tip
         target.setAttribute('aria-label', `${tip}: ${row.name}`)
@@ -213,13 +301,19 @@ function makeRow (id) {
     name.setAttribute('aria-expanded', isOpen)
     if (isOpen && state.open?.id === id) {
       if (!view.details) {
+        el.querySelector('.details')?.remove() // Still closing.
         view.details = makeDetails(id)
         el.append(view.details.el)
+        view.details.update(row, state.open)
+        unfold(view.details.el)
+      } else {
+        view.details.update(row, state.open)
       }
-      view.details.update(row, state.open)
     } else if (!isOpen && view.details) {
-      view.details.el.remove()
+      const closing = view.details.el
       view.details = null
+      closing.inert = true
+      unfold(closing, true).then(() => closing.remove())
     }
   }
   return view
@@ -241,8 +335,10 @@ function fileList (files, { keepOne = false, onchange, onopen } = {}) {
     const el = h('li', { class: 'file' }, h('label', {}, box, h('span', { class: 'cut', title: file.path }, file.path)), amount, open)
     return { file, box, amount, open, el }
   })
+  let full = false
   const all = h('input', {
     type: 'checkbox',
+    onclick: event => { if (full) event.preventDefault() },
     onchange: () => {
       items.forEach(item => { item.box.checked = all.checked })
       changed()
@@ -254,7 +350,8 @@ function fileList (files, { keepOne = false, onchange, onopen } = {}) {
     const count = chosen().length
     all.checked = count === items.length
     all.indeterminate = count > 0 && count < items.length
-    all.disabled = keepOne && count === items.length
+    full = keepOne && count === items.length
+    all.setAttribute('aria-disabled', full)
     for (const item of items) {
       item.el.classList.toggle('off', !item.box.checked)
       item.box.disabled = keepOne && count === 1 && item.box.checked
@@ -294,12 +391,16 @@ function makeDetails (id) {
   const uploaded = fact('Uploaded', 'How much you have sent to other people.')
   const shared = fact('Ratio', 'Uploaded divided by the size of the torrent. At 1.00 you have given back as much as you took.')
   const facts = h('dl', { class: 'facts' }, seeders.el, leechers.el, uploaded.el, shared.el)
+  const graph = h('canvas', { class: 'graph', 'aria-hidden': 'true' })
+  const peak = h('span')
+  const speeds = h('div', { class: 'speed-box' }, h('p', {}, h('span', {}, 'Speed, last minute'), peak), graph)
   const place = h('div')
   const saved = h('p', { class: 'saved' })
-  const el = h('div', { class: 'details' }, canvas, facts, place, saved)
+  const el = h('div', { class: 'details' }, canvas, facts, speeds, place, saved)
   let files = null
   let saving = 0
   let drawn = ''
+  let plotted = null
 
   async function choose (selected) {
     saving++
@@ -308,7 +409,10 @@ function makeDetails (id) {
   }
   return {
     el,
-    redraw: () => { drawn = '' },
+    redraw: () => {
+      drawn = ''
+      plotted = null
+    },
     update (row, open) {
       if (open.files && files?.count !== open.files.length) {
         files = fileList(open.files, { keepOne: true, onchange: choose, onopen: index => act('openFile', id, index) })
@@ -322,6 +426,14 @@ function makeDetails (id) {
       uploaded.show(size(row.uploaded))
       shared.show(ratio(row))
       setText(saved, open.files ? `Saved in ${shortPath(open.dir, home)}` : 'The files will show here once the list arrives.')
+      const past = history.get(id)
+      const best = past ? Math.max(...past.down, ...past.up) : 0
+      speeds.hidden = best <= 1000
+      if (!speeds.hidden && plotted !== past.at) {
+        plotted = past.at
+        setText(peak, `Fastest ${speed(best)}`)
+        drawGraph(graph, past)
+      }
       if (drawn !== row.map) {
         drawn = row.map
         drawMap(canvas, row.map)
@@ -333,29 +445,110 @@ function makeDetails (id) {
 const down = speedLabel('down', 12)
 const up = speedLabel('up', 12)
 
+/** Remembers the speeds once a second, and says so when a download finishes. */
+function takeNote (before, now) {
+  const time = Date.now()
+  for (const row of now.list) {
+    const past = history.get(row.id) || { at: 0, down: [], up: [] }
+    if (time - past.at >= 900) {
+      past.at = time
+      for (const way of ['down', 'up']) {
+        past[way].push(row[way])
+        if (past[way].length > MINUTE) past[way].shift()
+      }
+      history.set(row.id, past)
+    }
+    if (row.finished && before?.list.some(old => old.id === row.id && !old.finished)) {
+      toast('tick', `${row.name} has finished`, { label: 'Show', run: () => act('show', row.id) })
+    }
+  }
+  for (const id of history.keys()) if (!now.list.some(row => row.id === id)) history.delete(id)
+}
+
+const tabs = FILTERS.map(({ id, label }) => {
+  const count = h('span', { class: 'count' })
+  const el = h('button', { type: 'button', class: 'tab', onclick: () => { filter = FILTERS.find(f => f.id === id); render() } }, label, count)
+  return { id, el, count }
+})
+
+function renderFilters () {
+  $('filters').hidden = state.list.length === 0
+  if (!state.list.length) return
+  tabs.forEach(({ id, el, count }, i) => {
+    setText(count, String(state.list.filter(FILTERS[i].has).length))
+    el.setAttribute('aria-pressed', id === filter.id)
+  })
+  const { el } = tabs.find(tab => tab.id === filter.id)
+  $('slider').style.width = `${el.offsetWidth}px`
+  $('slider').style.transform = `translateX(${el.offsetLeft}px)`
+
+  const running = state.list.some(row => !['paused', 'done', 'error'].includes(row.status))
+  const words = running ? 'Pause all' : 'Resume all'
+  if ($('all').textContent !== words) {
+    const first = !$('all').textContent
+    $('all').replaceChildren(icon(running ? 'pause' : 'play', 12, 1.9), words)
+    if (!first) pop($('all').firstChild)
+  }
+}
+
+/** Makes sure a torrent can be seen, whatever is chosen above the list. */
+function reveal (id) {
+  const row = state.list.find(row => row.id === id)
+  if (row && !(filter.has(row) && matches(row.name, search))) {
+    filter = FILTERS[0]
+    $('find').value = search = ''
+    render()
+  }
+  rows.get(id)?.el.scrollIntoView({ block: 'nearest' })
+}
+
+let started = false
+
 function render () {
   if (!state) return
   down.show(state.down)
   up.show(state.up)
   const list = $('list')
+  const shown = state.list.filter(row => filter.has(row) && matches(row.name, search))
   const wasEmpty = $('empty').hidden
-  list.hidden = state.list.length === 0
+  list.hidden = shown.length === 0
   $('empty').hidden = state.list.length > 0
-  if (wasEmpty && !$('empty').hidden) drawWave($('wave'))
+  $('none').hidden = shown.length > 0 || state.list.length === 0
+  if (!$('none').hidden) setText($('none'), search.trim() ? `Nothing matches “${search.trim()}”.` : filter.none)
+  if (wasEmpty && !$('empty').hidden) raiseWave($('wave'))
+  renderFilters()
 
   const alive = new Set(state.list.map(row => row.id))
+  const visible = new Set(shown.map(row => row.id))
   for (const [id, view] of rows) {
-    if (alive.has(id)) continue
-    view.el.remove()
+    if (visible.has(id)) continue
+    if (view.el.contains(document.activeElement)) {
+      const at = [...list.children].indexOf(view.el)
+      const next = [...list.children].slice(at + 1).concat([...list.children].slice(0, at).reverse()).find(el => visible.has(el.dataset.id))
+      if (next) rows.get(next.dataset.id).focus()
+    }
     rows.delete(id)
+    if (alive.has(id)) {
+      view.el.remove()
+      continue
+    }
     if (openId === id) openId = null
+    view.el.inert = true
+    view.el.classList.add('leaving')
+    unfold(view.el, true).then(() => view.el.remove())
   }
-  state.list.forEach((row, i) => {
+  let next = list.firstElementChild
+  for (const row of shown) {
+    while (next?.classList.contains('leaving')) next = next.nextElementSibling
     let view = rows.get(row.id)
-    if (!view) rows.set(row.id, view = makeRow(row.id))
-    if (list.children[i] !== view.el) list.insertBefore(view.el, list.children[i] || null)
+    const fresh = !view
+    if (fresh) rows.set(row.id, view = makeRow(row.id))
+    if (next === view.el) next = next.nextElementSibling
+    else list.insertBefore(view.el, next)
     view.update(row)
-  })
+    if (fresh && started) play(view.el, { opacity: [0, 1], transform: ['translateY(-6px)', 'none'] }, { duration: 220 })
+  }
+  started = true
 }
 
 // ---------------------------------------------------------------------------
@@ -372,9 +565,10 @@ function rowMenu (event, row) {
   const items = [
     item(action.icon, action.label, () => act(action.command, row.id)),
     item('folder', 'Show in Finder', () => act('show', row.id)),
+    item('link', 'Copy magnet link', () => copyLink(row.id)),
     item('remove', 'Remove', () => removeDialog(row))
   ]
-  const menu = h('div', { class: 'menu', role: 'menu', 'aria-label': row.name }, items[0], items[1], h('hr'), items[2])
+  const menu = h('div', { class: 'menu', role: 'menu', 'aria-label': row.name }, items[0], items[1], items[2], h('hr'), items[3])
   document.body.append(menu)
   menu.style.left = `${Math.min(event.clientX, innerWidth - menu.offsetWidth - 8)}px`
   menu.style.top = `${Math.min(event.clientY, innerHeight - menu.offsetHeight - 8)}px`
@@ -390,7 +584,7 @@ function rowMenu (event, row) {
   menu.addEventListener('keydown', e => {
     const at = items.indexOf(document.activeElement)
     if (e.key === 'ArrowDown') items[(at + 1) % items.length].focus()
-    else if (e.key === 'ArrowUp') items[(at - 1 + items.length) % items.length].focus()
+    else if (e.key === 'ArrowUp') items[at <= 0 ? items.length - 1 : at - 1].focus()
     else if (e.key === 'Escape' || e.key === 'Tab') closeMenu()
     else return
     e.preventDefault()
@@ -399,6 +593,7 @@ function rowMenu (event, row) {
   window.addEventListener('blur', () => closeMenu(), { signal })
   window.addEventListener('resize', () => closeMenu(), { signal })
   $('list').addEventListener('scroll', () => closeMenu(), { signal })
+  play(menu, { opacity: [0, 1], transform: ['scale(0.94)', 'none'] }, { duration: 130 })
   menu.tabIndex = -1
   menu.focus({ focusVisible: false })
 }
@@ -410,6 +605,7 @@ const dialogOpen = () => document.querySelector('dialog[open]') !== null
 
 /** Shows a dialog. The promise ends when it closes, with what was chosen. */
 function showDialog (className, build) {
+  closeMenu()
   const el = h('dialog', { class: className })
   const done = Promise.withResolvers()
   let answer = null
@@ -427,6 +623,8 @@ function showDialog (className, build) {
   })
   document.body.append(el)
   el.showModal()
+  play(el, { opacity: [0, 1], transform: ['translateY(10px) scale(0.965)', 'none'] }, { duration: 240 })
+  play(el, { opacity: [0, 1] }, { duration: 200, pseudoElement: '::backdrop' })
   return done.promise
 }
 
@@ -453,8 +651,11 @@ async function removeDialog (row) {
 const notice = (text, kind = '') => h('p', { class: `notice ${kind}`, role: 'alert' }, icon('alert', 16), h('span', {}, text))
 
 /** The "Add a torrent" dialog. Its answer is a preview, ready to confirm. */
+let closeAdd = null // Closes the "Add a torrent" dialog while it is open.
+
 function addDialog () {
   return showDialog('', close => {
+    closeAdd = close
     const problem = h('div')
     const input = h('input', { type: 'text', placeholder: 'magnet:?', autocomplete: 'off', spellcheck: false, autofocus: true })
     const go = button('Continue', { class: 'main', type: 'submit', disabled: true })
@@ -473,6 +674,7 @@ function addDialog () {
         if (err.code === 'duplicate') return close({ error: err })
         go.disabled = false
         input.classList.add('wrong')
+        play(input, { transform: ['none', 'translateX(-5px)', 'translateX(4px)', 'translateX(-2px)', 'none'] }, { duration: 260 })
         problem.replaceChildren(notice(err.message))
         input.focus()
       }
@@ -585,7 +787,9 @@ async function confirmDialog (preview) {
       h('div', { class: 'dialog-foot' }, h('span', { class: 'push' }), button('Cancel', { onclick: () => close() }), go))]
   })
   closed = true
-  if (!added) ask('cancelPreview', key).catch(() => {})
+  if (!added) return ask('cancelPreview', key).catch(() => {})
+  justAdded = added.id
+  if (rows.has(justAdded) || state.list.some(row => row.id === justAdded)) reveal(justAdded)
 }
 
 function settingsDialog () {
@@ -666,9 +870,11 @@ function settingsDialog () {
 
 const queue = []
 let working = false
+let justAdded = null // Shown even if a filter would hide it.
 
 function add (...items) {
   queue.push(...items)
+  closeAdd?.() // What just arrived is what they were about to add.
   workThrough()
 }
 
@@ -688,6 +894,7 @@ async function handle (item) {
     let preview
     if (item.command === 'add') {
       const answer = await addDialog()
+      closeAdd = null
       if (answer?.error) throw answer.error
       preview = answer?.preview
     } else {
@@ -696,9 +903,9 @@ async function handle (item) {
     }
     if (preview) await confirmDialog(preview)
   } catch (err) {
-    if (err.id && rows.has(err.id)) {
+    if (err.id && state.list.some(row => row.id === err.id)) {
+      reveal(err.id)
       toggle(err.id, true)
-      rows.get(err.id).el.scrollIntoView({ block: 'nearest' })
     }
     await alertBox('Couldn’t add that torrent', err.message)
   }
@@ -706,6 +913,7 @@ async function handle (item) {
 
 /** Asking for a dialog that is already waiting or open does nothing. */
 function command (name) {
+  if (name === 'find') return dialogOpen() ? undefined : $('find').select()
   if (dialogOpen() || queue.some(item => item.command === name)) return
   add({ command: name })
 }
@@ -733,27 +941,24 @@ async function takeData (data) {
 }
 
 document.addEventListener('paste', event => {
-  if (event.target.closest?.('input') || dialogOpen()) return
+  if (dialogOpen()) return
+  // The search field keeps ordinary words, but a link pasted there is to be added.
+  if (event.target === $('find') && !/^\s*magnet:/i.test(event.clipboardData.getData('text/plain'))) return
   event.preventDefault()
   takeData(event.clipboardData)
 })
 
-let dragDepth = 0
 const drop = $('drop')
-const endDrag = () => {
-  dragDepth = 0
-  drop.hidden = true
-}
+const endDrag = () => { drop.hidden = true }
 document.addEventListener('dragenter', event => {
   event.preventDefault()
-  dragDepth++
   drop.hidden = false
 })
 document.addEventListener('dragover', event => {
   event.preventDefault()
   event.dataTransfer.dropEffect = 'copy'
 })
-document.addEventListener('dragleave', () => { if (--dragDepth <= 0) endDrag() })
+document.addEventListener('dragleave', event => { if (!event.relatedTarget) endDrag() })
 document.addEventListener('drop', event => {
   event.preventDefault()
   endDrag()
@@ -763,6 +968,39 @@ document.addEventListener('drop', event => {
 // ---------------------------------------------------------------------------
 // Starting
 
+// Up and Down move between torrents. Delete asks before removing one.
+$('list').addEventListener('keydown', event => {
+  const el = event.target.closest('.row')
+  if (!el || event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const next = event.key === 'ArrowDown' ? el.nextElementSibling : el.previousElementSibling
+    rows.get(next?.dataset.id)?.focus()
+  } else if ((event.key === 'Backspace' || event.key === 'Delete') && event.target.matches('.name')) {
+    removeDialog(rows.get(el.dataset.id).row)
+  } else {
+    return
+  }
+  event.preventDefault()
+})
+
+// Tick boxes answer a click with a small bounce.
+document.addEventListener('change', event => {
+  if (event.target.matches('input[type="checkbox"]:not(.switch)')) play(event.target, { transform: ['scale(0.8)', 'scale(1.12)', 'none'] }, { duration: 180 })
+})
+
+$('find').addEventListener('input', event => {
+  search = event.target.value
+  render()
+})
+$('find').addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return
+  event.target.value = search = ''
+  event.target.blur()
+  render()
+})
+$('tabs').append(...tabs.map(tab => tab.el))
+$('search').prepend(icon('look', 14))
+$('all').addEventListener('click', () => act($('all').textContent === 'Pause all' ? 'pauseAll' : 'resumeAll'))
 $('speeds').append(down, up)
 $('add').prepend(icon('plus', 13, 2.2))
 drop.querySelector('.mark').append(icon('down', 26, 2))
@@ -777,14 +1015,22 @@ window.addEventListener('resize', () => {
 window.undertow.listen(message => {
   if (message.type === 'snapshot') {
     const first = !state
+    takeNote(state, message.data)
     state = message.data
     render()
+    // A restarted engine doesn't know which torrent is open.
+    if (openId && state.open?.id !== openId) ask('open', openId).catch(() => {})
+    if (justAdded && rows.has(justAdded)) justAdded = null
+    else if (justAdded && state.list.some(row => row.id === justAdded)) reveal(justAdded)
     if (first) workThrough()
   } else if (message.type === 'add') {
     add(...message.items)
   } else if (message.type === 'command') {
     command(message.name)
   } else if (message.type === 'stopped') {
+    for (const row of state?.list || []) Object.assign(row, { status: 'error', error: 'Stopped. Quit Undertow and open it again.', down: 0, up: 0, swarm: null })
+    if (state) state.down = state.up = 0
+    render()
     alertBox('Downloads have stopped', 'Undertow couldn’t start them again. Quit it and open it again.')
   }
 })

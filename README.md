@@ -1,6 +1,6 @@
 # Undertow
 
-A calm torrent downloader for Mac. It opens magnet links and .torrent files, lets you choose files before anything downloads, and can pause, resume, queue and limit speed. It is for legal torrents, such as Linux images and open data. It has no search, no catalogue and no ads.
+A calm torrent downloader for Mac. It opens magnet links and .torrent files, lets you choose files before anything downloads, and can pause, resume, queue and limit speed. It is for legal torrents, such as Linux images and open data. It has no torrent search, no catalogue and no ads.
 
 ## What you need
 
@@ -32,6 +32,29 @@ open dist/Undertow-darwin-arm64
 This makes `Undertow.app`. Drag it to your Applications folder. Do this before pressing "Open them with Undertow" in Settings, because browsers need the built app, not the one from `npm start`.
 
 A copy you build on your own Mac should open normally. Undertow isn't registered with Apple, so a copy **downloaded from the internet** is blocked the first time. To allow it, open System Settings, Privacy & Security, scroll down and press "Open Anyway".
+
+## Get a newer version
+
+Quit Undertow first (⌘Q). Your list and downloads are kept.
+
+```
+cd freetorrent
+git pull
+npm install
+npm run build
+open dist/Undertow-darwin-arm64
+```
+
+## Shortcuts
+
+| Keys | What they do |
+|---|---|
+| ⌘V | Add the magnet link you copied |
+| ⌘N, ⌘O | Add a magnet link, open a .torrent file |
+| ⌘F | Search your torrents. Escape clears it |
+| Up, Down | Move between torrents, once one is selected |
+| Return, Delete | Open the selected torrent, or remove it |
+| ⌘, | Settings |
 
 ## Run the tests
 
