@@ -71,11 +71,11 @@
 .bar { height: 5px; margin: 4px 0 7px; border-radius: var(--pill); background: var(--track); overflow: hidden; }
 .bar i { position: relative; display: block; height: 100%; border-radius: var(--pill); background: var(--orange); overflow: hidden; transition: width 300ms linear, background 260ms ease-out; }
 /* A soft light runs along the bar while data is arriving. */
-.row[data-status="downloading"] .bar i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent) no-repeat 0 0 / 90px 100%; animation: shine 2.4s ease-in-out infinite; }
+.row[data-status="downloading"] .bar i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--shine), transparent) no-repeat 0 0 / 90px 100%; animation: shine 2.4s ease-in-out infinite; }
 @keyframes shine { from { transform: translateX(-90px); } 70%, to { transform: translateX(100%); } }
 .row[data-status="sharing"] .bar i { background: var(--good); }
 .row[data-status="paused"] .bar i, .row[data-status="queued"] .bar i { background: var(--control-strong); }
-.row[data-status="checking"] .bar i, .row[data-status="looking"] .bar i { background: #ffb680; }
+.row[data-status="checking"] .bar i, .row[data-status="looking"] .bar i { background: var(--orange-soft); }
 .row[data-status="error"] .bar i { background: var(--bad); }
 
 .foot { display: flex; justify-content: space-between; gap: 20px; color: var(--soft); font-size: 12px; line-height: 16px; }
@@ -114,7 +114,7 @@
 .empty h2 { margin-top: 24px; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -0.02em; }
 .empty p { margin-top: 4px; color: var(--soft); }
 
-.drop { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(255, 255, 255, 0.94); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; pointer-events: none; }
+.drop { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--veil); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; pointer-events: none; }
 .drop::before { content: ""; position: absolute; inset: 60px 16px 16px; z-index: -1; border: 2px dashed var(--orange); border-radius: var(--r-dialog); background: var(--peach); }
 .drop .mark { width: 56px; height: 56px; margin-top: 40px; background: var(--orange); color: var(--on-orange); }
 

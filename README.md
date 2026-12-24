@@ -98,6 +98,14 @@ npm test
 
 This takes about a minute. The tests send real torrents from one part of your computer to another, and use nothing on the internet.
 
+## See the UI kit
+
+```
+npm run kit
+```
+
+This opens a page in your browser with every colour, button, dialog and screen, and when to use each. The screens are the real app with sample torrents, so you can press everything and nothing is downloaded. Press Control-C in Terminal to stop it.
+
 ## What each file does
 
 | File | What it does |
@@ -113,7 +121,9 @@ This takes about a minute. The tests send real torrents from one part of your co
 | `scripts/build.js` | Makes `Undertow.app` |
 | `stubs/` | Small stand-ins for two packages that need compiled code |
 | `test/` | The tests |
-| `DESIGN.md` | Colours, lettering and the thinking behind the look |
+| `design/kit/` | The UI kit |
+| `DESIGN.md` | The design rules: look, behaviour and words |
+| `CLAUDE.md` | The same rules in short, for Claude |
 
 Undertow keeps its list in `~/Library/Application Support/Undertow`. If the list is ever damaged, it is renamed and kept there, not deleted.
 

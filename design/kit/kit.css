@@ -1,0 +1,87 @@
+/* The kit page itself. Everything it shows is styled by src/ui/theme.css. */
+
+html { scroll-behavior: smooth; }
+body { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 100vh; user-select: text; }
+
+.side { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; height: 100vh; padding: 20px 10px 16px; border-right: 1px solid var(--line); overflow-y: auto; }
+.side img { margin: 0 0 8px 7px; }
+.side h1 { margin: 0 10px 14px; font-size: var(--size-app); font-weight: 700; letter-spacing: -0.02em; }
+.side a { display: flex; align-items: center; height: var(--h-control); padding: 0 10px; border-radius: var(--r-control); color: var(--soft); text-decoration: none; font-weight: 500; }
+.side a:hover { color: var(--ink); background: var(--mist); }
+.side a[aria-current] { background: var(--peach); color: var(--orange-ink); font-weight: 600; }
+.dark-switch { display: flex; align-items: center; justify-content: space-between; margin: auto 10px 0; padding-top: 14px; }
+
+main { width: 100%; max-width: 1060px; padding: 0 40px 80px; }
+section { padding: 36px 0 32px; }
+section + section { border-top: 1px solid var(--line); }
+h2 { font-size: var(--size-hero); line-height: 26px; font-weight: 700; letter-spacing: -0.02em; }
+section > p { max-width: 62ch; margin-top: 4px; color: var(--soft); }
+h3 { margin-top: 28px; font-size: var(--size-body); font-weight: 600; }
+h3 + p { max-width: 62ch; color: var(--soft); }
+section > p + p { margin-top: 0; }
+
+/* How much of each colour a window should hold, by area. */
+.share { display: flex; height: 132px; margin-top: 20px; border-radius: var(--r-dialog); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.share div { display: flex; align-items: flex-end; padding: 12px 14px; font-weight: 600; white-space: nowrap; }
+.share .white { flex: 78; }
+.share .grey { flex: 14; background: var(--mist); box-shadow: inset 1px 0 var(--line), inset 0 1px var(--line), inset 0 -1px var(--line); }
+.share .orange { flex: 6; background: var(--orange); }
+.share .rest { flex: 2; display: grid; align-items: stretch; padding: 0; }
+.share .rest i:nth-child(1) { background: var(--good); }
+.share .rest i:nth-child(2) { background: var(--wait); }
+.share .rest i:nth-child(3) { background: var(--bad); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; color: var(--soft); font-size: var(--size-small); }
+
+.names { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.names td { padding: 7px 14px 7px 0; border-top: 1px solid var(--line); vertical-align: middle; }
+.names td:first-child { width: 76px; }
+.names td:nth-child(2) { width: 160px; }
+.names td:nth-child(3) { width: 190px; color: var(--soft); font-size: var(--size-small); overflow-wrap: anywhere; }
+.names .link { font-weight: 500; color: var(--ink); }
+.chip { display: block; width: 52px; height: 24px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); }
+.letters { display: block; font-weight: 700; line-height: 26px; white-space: nowrap; }
+.ruler { display: block; height: 8px; border-radius: var(--pill); background: var(--orange); }
+.corner { display: block; width: 52px; height: 32px; border: 1.5px solid var(--orange); background: var(--peach); }
+.lift { display: block; width: 48px; height: 28px; margin: 4px 0; border-radius: var(--r-control); background: var(--white); }
+.mover { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--orange); }
+tr:hover .mover { transform: translateX(38px); }
+
+.parts { margin-top: 12px; border-top: 1px solid var(--line); }
+.part { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 32px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.part .live { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); min-width: 0; }
+.part .live > .field, .part .live > .group { flex: 1; margin: 0; }
+.part strong { display: block; font-weight: 600; }
+.part .when { color: var(--soft); }
+.part pre { grid-column: 1 / -1; }
+pre { margin-top: 2px; padding: 9px 12px; border-radius: var(--r-control); background: var(--mist); font: 12px/18px ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; margin-top: 14px; }
+.icons button { display: grid; justify-items: center; gap: 8px; padding: 14px 4px 10px; border: 0; border-radius: var(--r-list); background: none; color: var(--soft); font-size: var(--size-small); }
+.icons button svg { color: var(--ink); }
+.icons button:hover { background: var(--peach); color: var(--orange-ink); }
+.icons button:hover svg { color: inherit; }
+
+.scenes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.scenes .button[aria-pressed="true"] { border-color: transparent; background: var(--peach); color: var(--orange-ink); font-weight: 600; }
+.stage { margin-top: 14px; }
+.stage iframe { display: block; width: 940px; max-width: 100%; height: 640px; border: 0; border-radius: var(--r-list); background: var(--white); box-shadow: var(--dialog); transition: width var(--glide); }
+.stage.small iframe { width: 620px; height: 420px; }
+
+.say { width: 100%; margin-top: 14px; border-collapse: collapse; }
+.say th { padding: 0 16px 6px 0; text-align: left; font-weight: 600; }
+.say td { width: 33%; padding: 9px 16px 9px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.say td:nth-child(2) { color: var(--soft); }
+.say td:nth-child(3) { color: var(--soft); }
+.rules { max-width: 68ch; margin-top: 12px; }
+.rules li { display: flex; gap: 10px; padding: 7px 0; }
+.rules svg { margin-top: 2px; color: var(--orange); }
+
+@media (max-width: 760px) {
+  body { display: block; }
+  .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .side ul { display: flex; flex-wrap: wrap; }
+  main { padding: 0 20px 60px; }
+  .part { grid-template-columns: minmax(0, 1fr); }
+  .names td:nth-child(3) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
