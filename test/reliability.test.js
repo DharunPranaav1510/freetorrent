@@ -120,6 +120,7 @@ async function add (engine, torrent, options = {}) {
 /** Introduces the engine to a sender now, and again after every pause. */
 function meet (engine, id, ...senders) {
   const rec = engine.records.find(r => r.id === id)
+  if (!rec) return // Removed meanwhile.
   for (const { address } of senders) {
     rec.rt.peers.add(address)
     if (rec.rt.run?.phase === 'running') rec.rt.run.torrent.addPeer(address)
@@ -266,7 +267,7 @@ test('r8. a list from a newer version is copied before it is changed', async () 
 // --- The clock and the network ------------------------------------------------
 
 test('r9. progress still moves after the clock is set back', async () => {
-  const torrent = makeTorrent('Clock', { 'a.bin': randomBytes(900 * KB), 'b.bin': randomBytes(KB) })
+  const torrent = makeTorrent('Clock', { 'a.bin': randomBytes(3000 * KB), 'b.bin': randomBytes(KB) })
   const sender = await send(torrent, { uploadLimit: 600 * KB })
   const { engine } = await fresh()
   const id = await add(engine, torrent)
@@ -278,7 +279,7 @@ test('r9. progress still moves after the clock is set back', async () => {
   Date.now = () => now() - 3600_000
   try {
     const have = row(engine, id).have
-    await until(() => row(engine, id).have > have, 'more data', 3000)
+    await until(() => row(engine, id).have > have, 'more data', 1500)
   } finally {
     Date.now = now
   }
@@ -489,6 +490,18 @@ test('r17. random clicking always ends with the right files', async () => {
   }
   assert.equal(engine.logs.filter(line => !line.includes(TEXT.gone)).length, 0, engine.logs.join('\n'))
   assert.ok((await fs.readdir(dir)).length)
+})
+
+test('r17b. pausing and resuming at the same moment doesn’t leave it stuck', async () => {
+  const torrent = makeTorrent('Blink', { 'a.bin': randomBytes(900 * KB), 'b.bin': randomBytes(KB) })
+  const sender = await send(torrent, { uploadLimit: 900 * KB })
+  const { engine, dir } = await fresh()
+  const id = await add(engine, torrent)
+  meet(engine, id, sender)
+  await until(() => row(engine, id).have > 100 * KB, 'some data')
+  await Promise.all([engine.pause(id), engine.resume(id)])
+  await isFinished(engine, id)
+  await assertFiles(path.join(dir, 'Blink'), torrent)
 })
 
 test('r18. when the network part breaks, everything starts again', async () => {

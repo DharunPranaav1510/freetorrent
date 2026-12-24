@@ -1112,7 +1112,9 @@ export class Engine extends EventEmitter {
     await null // Let the caller finish what it was changing first.
     try {
       for (;;) {
-        if (rt.run && (!rt.on || rt.restart)) {
+        // Told to stop and then to go on, before this got its turn: stop all the
+        // same, because a run that was told to stop no longer counts pieces.
+        if (rt.run && (!rt.on || rt.restart || rt.run.stop.signal.aborted)) {
           await this._stop(rec)
         } else if (!rt.run && rt.on) {
           rt.restart = false
