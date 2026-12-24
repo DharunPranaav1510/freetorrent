@@ -1,7 +1,7 @@
 // Everything in the window. Names from torrents only ever reach the page as
 // text, never as HTML.
 
-import { barLevel, progress, shortPath, size, speed, status } from './format.js'
+import { barLevel, connected, progress, ratio, shortPath, size, speed, status } from './format.js'
 
 const $ = id => document.getElementById(id)
 const MAX_TORRENT_FILE = 50 * 1000 * 1000
@@ -284,9 +284,19 @@ function fileList (files, { keepOne = false, onchange, onopen } = {}) {
 
 function makeDetails (id) {
   const canvas = h('canvas', { class: 'map', 'aria-hidden': 'true' })
+  const fact = (name, title) => {
+    const value = h('dd')
+    const el = h('div', { title }, h('dt', {}, name), value)
+    return { el, show: text => { el.hidden = text === null; setText(value, text ?? '') } }
+  }
+  const seeders = fact('Seeders', 'People who have the whole torrent. The first number is how many you are connected to, the second is how many the tracker knows.')
+  const leechers = fact('Leechers', 'People who are still downloading it. The first number is how many you are connected to, the second is how many the tracker knows, which can include you.')
+  const uploaded = fact('Uploaded', 'How much you have sent to other people.')
+  const shared = fact('Ratio', 'Uploaded divided by the size of the torrent. At 1.00 you have given back as much as you took.')
+  const facts = h('dl', { class: 'facts' }, seeders.el, leechers.el, uploaded.el, shared.el)
   const place = h('div')
   const saved = h('p', { class: 'saved' })
-  const el = h('div', { class: 'details' }, canvas, place, saved)
+  const el = h('div', { class: 'details' }, canvas, facts, place, saved)
   let files = null
   let saving = 0
   let drawn = ''
@@ -306,6 +316,11 @@ function makeDetails (id) {
       }
       // While a change is being saved, an older snapshot must not undo a tick.
       files?.update(open.files, saving === 0)
+      const who = row.swarm
+      seeders.show(who && connected(who.seeders, who.allSeeders))
+      leechers.show(who && connected(who.leechers, who.allLeechers))
+      uploaded.show(size(row.uploaded))
+      shared.show(ratio(row))
       setText(saved, open.files ? `Saved in ${shortPath(open.dir, home)}` : 'The files will show here once the list arrives.')
       if (drawn !== row.map) {
         drawn = row.map

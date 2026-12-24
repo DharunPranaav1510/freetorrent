@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { barLevel, percent, progress, shortPath, size, speed, status, timeLeft } from '../src/ui/format.js'
+import { barLevel, connected, percent, progress, ratio, shortPath, size, speed, status, timeLeft } from '../src/ui/format.js'
 
 test('20. sizes use decimal units', () => {
   assert.equal(size(0), '0 bytes')
@@ -43,15 +43,23 @@ test('20. times read naturally', () => {
 })
 
 test('20. every status has its own words', () => {
-  const row = { peers: 3, left: 720, uploaded: 340e6, goal: 821e6, error: 'Oh no.' }
+  const row = { swarm: { seeders: 2, leechers: 1 }, left: 720, uploaded: 340e6, goal: 821e6, error: 'Oh no.' }
   const say = (name, extra) => status({ ...row, status: name, ...extra })
-  assert.equal(say('downloading'), 'Downloading from 3 peers, 12 min left')
-  assert.equal(say('downloading', { peers: 1, left: null }), 'Downloading from 1 peer')
-  assert.equal(say('sharing'), 'Sharing with 3 peers, sent back 340 MB of 821 MB')
-  assert.equal(say('sharing', { peers: 0, goal: null }), 'Ready to share, sent back 340 MB')
+  assert.equal(say('downloading'), 'Downloading from 2 seeders and 1 leecher, 12 min left')
+  assert.equal(say('downloading', { swarm: { seeders: 1, leechers: 0 }, left: null }), 'Downloading from 1 seeder')
+  assert.equal(say('sharing'), 'Sharing with 2 seeders and 1 leecher, sent back 340 MB of 821 MB')
+  assert.equal(say('sharing', { swarm: null, goal: null }), 'Ready to share, sent back 340 MB')
   assert.equal(say('error'), 'Oh no.')
   const all = ['finding', 'checking', 'queued', 'looking', 'downloading', 'sharing', 'paused', 'done', 'error'].map(name => say(name))
   assert.equal(new Set(all.filter(Boolean)).size, 9)
+})
+
+test('20. seeders and ratios', () => {
+  assert.equal(connected(3, 120), '3 of 120')
+  assert.equal(connected(3, null), '3')
+  assert.equal(ratio({ uploaded: 5, size: 10 }), '0.50')
+  assert.equal(ratio({ uploaded: 999, size: 1000 }), '0.99')
+  assert.equal(ratio({ uploaded: 0, size: 0 }), '0.00')
 })
 
 test('20. progress, bars and folders', () => {

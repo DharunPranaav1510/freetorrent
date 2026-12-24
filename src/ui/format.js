@@ -37,7 +37,21 @@ export function timeLeft (seconds) {
   return days > 99 ? 'more than 99 days left' : `${days} ${days === 1 ? 'day' : 'days'} left`
 }
 
-const peers = n => `${n} ${n === 1 ? 'peer' : 'peers'}`
+const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+const people = swarm => [
+  swarm?.seeders && many(swarm.seeders, 'seeder'),
+  swarm?.leechers && many(swarm.leechers, 'leecher')
+].filter(Boolean).join(' and ')
+
+/** "3 of 120": connected to 3, out of the 120 the tracker knows. */
+export function connected (n, all) {
+  return all === null ? `${n}` : `${n} of ${all}`
+}
+
+/** How much was sent back for each byte of the torrent. Rounded down. */
+export function ratio (row) {
+  return row.size ? (Math.floor(row.uploaded / row.size * 100) / 100).toFixed(2) : '0.00'
+}
 
 /** The left half of a row's line of text. */
 export function status (row) {
@@ -48,10 +62,12 @@ export function status (row) {
     case 'looking': return 'Looking for peers'
     case 'downloading': {
       const left = timeLeft(row.left)
-      return `Downloading from ${peers(row.peers)}${left && `, ${left}`}`
+      const from = people(row.swarm)
+      return `Downloading${from && ` from ${from}`}${left && `, ${left}`}`
     }
     case 'sharing': {
-      const who = row.peers ? `Sharing with ${peers(row.peers)}` : 'Ready to share'
+      const to = people(row.swarm)
+      const who = to ? `Sharing with ${to}` : 'Ready to share'
       return `${who}, sent back ${size(row.uploaded)}${row.goal ? ` of ${size(row.goal)}` : ''}`
     }
     case 'paused': return 'Paused'

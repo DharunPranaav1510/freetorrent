@@ -181,6 +181,11 @@ svg { display: block; flex: none; }
 
 .details { grid-column: 2; margin: 12px 0 2px var(--indent); }
 .map { display: block; width: 100%; height: 14px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 12px 0 0; font-size: 12px; }
+.facts div { display: flex; gap: 6px; }
+.facts div[hidden] { display: none; }
+.facts dt { color: var(--soft); }
+.facts dd { margin: 0; font-weight: 600; }
 .files { margin-top: 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .file { display: flex; align-items: center; gap: 10px; min-height: 30px; }
 .file + .file { border-top: 1px solid var(--line); }

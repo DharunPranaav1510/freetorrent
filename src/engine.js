@@ -877,7 +877,7 @@ export class Engine extends EventEmitter {
 
   async _start (rec) {
     const rt = rec.rt
-    const run = { token: ++rt.token, stop: new AbortController(), torrent: null, phase: 'checking', closed: null }
+    const run = { token: ++rt.token, stop: new AbortController(), torrent: null, phase: 'checking', closed: null, swarm: new Map() }
     const current = () => rt.run === run && !run.stop.signal.aborted
     rt.run = run
     try {
@@ -980,6 +980,10 @@ export class Engine extends EventEmitter {
     torrent.on('ready', () => {
       if (!current()) return
       run.phase = 'running'
+      // Each tracker says how many people have all of it, and how many don't yet.
+      torrent.discovery?.tracker?.on('update', data => {
+        if (current()) run.swarm.set(data.announce, { seeders: count(data.complete), leechers: count(data.incomplete) })
+      })
       if (this._unsettled(rec, torrent.bitfield.buffer)) {
         rt.restart = true
         this._reconcile(rec)
@@ -1241,7 +1245,8 @@ export class Engine extends EventEmitter {
         goal: rec.share === 'forever' || this.settings.ratio < 0 ? null : Math.round(this.settings.ratio * size),
         down: live && !rec.finished ? torrent.downloadSpeed : 0,
         up: live ? torrent.uploadSpeed : 0,
-        peers: live ? torrent.numPeers : 0
+        peers: live ? torrent.numPeers : 0,
+        swarm: live ? swarm(rec.rt.run) : null
       }
       row.left = status === 'downloading' && row.down > 1000 ? (size - have) / row.down : null
       down += row.down
@@ -1269,6 +1274,31 @@ export class Engine extends EventEmitter {
     }
     return { list, down, up, settings: { ...this.settings }, open }
   }
+}
+
+const seeding = new WeakSet() // Connections to people who have it all.
+
+/** WebTorrent's own `isSeeder` is also true for people with only part of it. */
+function isSeeder (wire, pieceCount) {
+  if (wire.type === 'webSeed' || seeding.has(wire)) return true
+  if (!pieceCount) return false
+  for (let i = 0; i < pieceCount; i++) if (!wire.peerPieces.get(i)) return false
+  seeding.add(wire)
+  return true
+}
+
+const count = n => Number.isSafeInteger(n) && n >= 0 ? n : null
+
+/** Who we are connected to, and the most any one tracker knows of. Trackers
+ *  overlap, so adding them up would count people twice. */
+function swarm ({ torrent, swarm }) {
+  const seeders = torrent.wires.filter(wire => isSeeder(wire, torrent.pieces.length)).length
+  const leechers = torrent.wires.length - seeders
+  const most = (key, connected) => {
+    const known = [...swarm.values()].map(from => from[key]).filter(n => n !== null)
+    return known.length ? Math.max(connected, ...known) : null
+  }
+  return { seeders, leechers, allSeeders: most('seeders', seeders), allLeechers: most('leechers', leechers) }
 }
 
 // ---------------------------------------------------------------------------

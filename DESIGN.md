@@ -55,6 +55,7 @@ Buttons are pills. Fields and icon buttons have 8 px corners, rows and menus 10 
 - **Upload bar.** Green. While sharing, the bar shows how much has been sent back out of the amount set in Settings.
 - **Piece map.** In the open row, under the bar. 96 cells that fill from the bottom as their pieces arrive. Parts you skipped are a thin grey line.
 - **Open row.** The arrow sits before the name and turns down. Everything inside the torrent is one step (24 px) further in, and the files are one more step in, under "All files".
+- **Facts.** In the open row, under the piece map: seeders, leechers, uploaded and ratio. "3 of 120" means connected to 3 out of the 120 the tracker knows. The tracker's number is left out when it doesn't give one.
 - **Speeds.** An orange arrow for down, a grey one for up, with the number in dark text.
 - **Sheets** (add, confirm, settings). Title at the top left, buttons in a pale footer, main button on the right.
 - **Alerts** (remove, errors). Narrow and centred with the app icon and stacked buttons, like the Mac's own.

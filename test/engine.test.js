@@ -299,6 +299,24 @@ test('7. pausing closes the connection, and resuming carries on from there', asy
   assert.ok(seed.uploaded < 2500 * KB, `the sender didn’t send it all twice (${seed.uploaded})`)
 })
 
+test('7b. seeders and leechers are counted apart', async () => {
+  const torrent = await makeTorrent('Swarm', { 'a.bin': randomBytes(3000 * KB) })
+  await send(torrent, { uploadLimit: 300 * KB })
+  const one = await fresh()
+  const two = await fresh()
+  const id = await add(one.engine, torrent)
+  await until(() => row(one.engine, id).have > 200 * KB, 'some data')
+  await add(two.engine, torrent)
+  const swarm = await until(() => {
+    const { swarm } = row(two.engine, id)
+    return swarm?.seeders === 1 && swarm.leechers === 1 && swarm.allSeeders !== null && swarm
+  }, 'one seeder and one leecher')
+  assert.ok(swarm.allSeeders >= 1)
+  assert.ok(swarm.allLeechers >= 1)
+  await one.engine.pause(id)
+  assert.equal(row(one.engine, id).swarm, null)
+})
+
 test('8. fast pausing and resuming never starts a torrent twice', async () => {
   const torrent = await makeTorrent('Fast', { 'a.bin': randomBytes(1500 * KB) })
   await send(torrent, { uploadLimit: 800 * KB })
