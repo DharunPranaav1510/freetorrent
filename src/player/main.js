@@ -186,12 +186,14 @@ const modules = new Map()
 /** Browsers don't know where "abslink/w3c" is, so names become addresses. */
 async function vendor (parts) {
   if (!PACKAGES.has(parts[0]) || parts.includes('..') || parts.includes('node_modules')) return nothing()
-  const file = path.join(MODULES, ...parts)
+  let file = path.join(MODULES, ...parts)
+  if (!path.extname(file)) file += '.js' // One of JASSUB's own imports leaves it out.
   const type = TYPES[path.extname(file)]
   if (!type) return nothing()
   if (path.extname(file) !== '.js') return respond(await fs.readFile(file), type)
   if (!modules.has(file)) {
     let text = await fs.readFile(file, 'utf8')
+    if (/^module\.exports\b/m.test(text)) text = `const module = { exports: {} }\n${text}\nexport default module.exports`
     const names = new Set([...text.matchAll(/\b(?:from|import)\s*\(?\s*(['"])([a-z][\w./-]*)\1/g)].map(found => found[2]).filter(name => PACKAGES.has(name.split('/')[0])))
     for (const name of names) {
       const address = await findModule(name)

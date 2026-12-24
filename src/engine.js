@@ -13,6 +13,7 @@ import WebTorrent from 'webtorrent'
 import parseTorrent from 'parse-torrent'
 import FSChunkStore from 'fs-chunk-store'
 import { DownloadLog, reviveTrace } from './download-log.js'
+import { isMedia } from './player/describe.js'
 
 const CELLS = 96
 const SAVE_EVERY = 30_000
@@ -404,7 +405,8 @@ function measure (rec, torrent) {
     }
     map += !count ? 'x' : whole ? '9' : sum === 0 ? '0' : Math.min(8, Math.max(1, Math.floor(sum / count * 9)))
   }
-  return { size: wantedSize(rec), have, files, map }
+  const plays = rec.files.some((file, i) => rec.selected[i] && !file.pad && isMedia(file.path))
+  return { size: wantedSize(rec), have, files, map, plays }
 }
 
 // ---------------------------------------------------------------------------
@@ -1371,13 +1373,14 @@ export class Engine extends EventEmitter {
       const status = this.status(rec)
       const torrent = rec.rt.run?.torrent
       const live = torrent && !torrent.destroyed
-      const { size, have, map } = this._measured(rec)
+      const { size, have, map, plays } = this._measured(rec)
       const row = {
         id: rec.id,
         name: rec.name,
         status,
         error: rec.error ? TEXT[rec.error] : null,
         finished: rec.finished,
+        plays: rec.finished && plays === true, // There is a film or a song in it.
         cloud: rec.cloud,
         size,
         have,
@@ -1410,6 +1413,7 @@ export class Engine extends EventEmitter {
           size: f.length,
           have: measured.files[index],
           selected: rec.selected[index],
+          plays: isMedia(f.path),
           done: f.own && fileComplete(rec, f, bits) && (f.length > 0 || rec.finished)
         }])
       }

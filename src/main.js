@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { addresses, currentNetwork } from './network.js'
 import { oneDrives, putInOneDrive, wakeOneDrive } from './onedrive.js'
+import { isMedia, openMedia, playerMenu, registerPlayer } from './player/main.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PAGE = path.join(HERE, 'ui', 'index.html')
@@ -24,6 +25,8 @@ let badge = ''
 const waiting = [] // Links and files that arrived before the page was ready.
 const notes = new Set() // Keeps notifications alive until they are clicked.
 const allowedDirs = new Set() // Folders the person has picked themselves.
+const gathered = [] // Films and songs opened from Finder at the same moment.
+let gathering = null
 
 /** For the anonymous log: which versions, and nothing about whose Mac it is. */
 function about () {
@@ -292,6 +295,25 @@ async function upload (id, account) {
 }
 
 // ---------------------------------------------------------------------------
+// The player
+
+const inOrder = new Intl.Collator('en', { numeric: true }).compare
+
+/** Plays one file of a torrent, or all of it. With a finished torrent, what
+ *  else is in it comes next. */
+async function playTorrent (id, index) {
+  const first = index === undefined ? null : await engine.call('locate', id, index)
+  if (!latest?.list.find(row => row.id === id)?.finished) return openMedia([first])
+  const { files } = await engine.call('uploadPlan', id)
+  const paths = files.filter(({ to }) => isMedia(to)).sort((a, b) => inOrder(a.to, b.to)).map(({ from }) => from)
+  const start = first ? paths.indexOf(first) : 0
+  await openMedia(start < 0 ? [first] : paths, { start: Math.max(0, start) })
+}
+
+/** Plays files from Finder. There is no page to show a problem on, so the Mac does. */
+const playFiles = files => openMedia(files).catch(err => dialog.showErrorBox('That can’t be played', err.message))
+
+// ---------------------------------------------------------------------------
 // What the page may ask for
 
 const isId = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value)
@@ -370,6 +392,10 @@ const commands = {
     const problem = await shell.openPath(await engine.call('locate', id, index))
     if (problem) throw new AppError('No app on this Mac can open that file. Use Show in Finder instead.')
   },
+  async play (id, index) {
+    check(isId(id) && (index === undefined || Number.isInteger(index)))
+    await playTorrent(id, index)
+  },
   upload (id, account) {
     check(isId(id) && (account === undefined || typeof account === 'string'))
     return upload(id, account)
@@ -440,6 +466,8 @@ function openArguments (argv, folder = process.cwd()) {
   deliver(argv.filter(arg => /^magnet:/i.test(arg)).map(text => ({ text })))
   const files = argv.filter(arg => /\.torrent$/i.test(arg) && !arg.startsWith('-'))
   if (files.length) openFiles(files.map(file => path.resolve(folder, file)))
+  const media = argv.filter(arg => !arg.startsWith('-') && !/^magnet:/i.test(arg) && isMedia(arg))
+  if (media.length) playFiles(media.map(file => path.resolve(folder, file)))
 }
 
 async function chooseTorrent () {
@@ -544,6 +572,7 @@ function buildMenu () {
         { label: 'Find', accelerator: 'CmdOrCtrl+F', click: ask('find') }
       ]
     },
+    ...playerMenu(),
     { role: 'windowMenu' }
   ]))
 }
@@ -564,7 +593,11 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.on('open-file', (event, file) => {
     event.preventDefault()
-    openFiles([file])
+    if (!isMedia(file)) return openFiles([file])
+    // Several files arrive one by one, so they are gathered into one playlist.
+    clearTimeout(gathering)
+    gathered.push(file)
+    gathering = setTimeout(() => app.whenReady().then(() => playFiles(gathered.splice(0))), 150)
   })
   app.on('activate', openWindow)
   app.on('window-all-closed', () => {}) // Downloads carry on without a window.
@@ -590,6 +623,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => app.quit())
     lockDown()
+    registerPlayer()
     nativeTheme.themeSource = 'light' // Undertow has a light look only, for now.
     buildMenu()
     engine.start()

@@ -179,6 +179,7 @@ function makeRow (id) {
   const name = h('button', { type: 'button', class: 'name', onclick: () => toggle(id) }, icon('arrow', 12, 1.9), label)
   const tool = (glyph, onclick, kind = '') => h('button', { type: 'button', class: `tool ${kind}`, onclick }, ...(glyph ? [icon(glyph)] : []))
   const main = tool(null, () => act(mainAction(view.row).command, id))
+  const watch = tool('film', () => act('play', id))
   const cloud = tool('cloud', () => toOneDrive(view.row))
   const show = tool('folder', () => act('show', id))
   const remove = tool('remove', () => removeDialog(view.row), 'remove')
@@ -191,7 +192,7 @@ function makeRow (id) {
   const el = h('li', { class: 'row', 'data-id': id, oncontextmenu: event => rowMenu(event, view.row) },
     mark,
     h('div', {},
-      h('div', { class: 'head' }, name, h('div', { class: 'tools' }, main, cloud, show, remove)),
+      h('div', { class: 'head' }, name, h('div', { class: 'tools' }, watch, main, cloud, show, remove)),
       bar,
       h('div', { class: 'foot' }, words, h('span', { class: 'numbers' }, amount, down, up))
     )
@@ -216,7 +217,7 @@ function makeRow (id) {
         main.replaceChildren(icon(action.icon))
         if (before) pop(main.firstChild)
       }
-      for (const [tip, target] of [[action.label, main], ['Show in Finder', show], ['Remove', remove]]) {
+      for (const [tip, target] of [[action.label, main], ['Play in Undertow', watch], ['Show in Finder', show], ['Remove', remove]]) {
         target.title = tip
         target.setAttribute('aria-label', `${tip}: ${row.name}`)
       }
@@ -224,6 +225,7 @@ function makeRow (id) {
     }
     const part = copying.get(id)
     const cloudTip = part !== undefined ? 'Stop copying to OneDrive' : row.cloud ? 'Copied to OneDrive. Copy again' : 'Upload to OneDrive'
+    watch.hidden = !row.plays
     cloud.hidden = !row.finished || row.status === 'error'
     if (cloud.title !== cloudTip) {
       cloud.replaceChildren(icon(part !== undefined ? 'remove' : row.cloud ? 'clouded' : 'cloud'))
@@ -280,7 +282,7 @@ function fileList (files, { keepOne = false, onchange, onopen } = {}) {
   const items = files.map(file => {
     const box = h('input', { type: 'checkbox', checked: file.selected ?? true, onchange: changed })
     const amount = h('span', { class: 'size' })
-    const open = onopen && h('button', { type: 'button', class: 'link', 'aria-label': `Open ${file.path}`, onclick: () => onopen(file.index) }, 'Open')
+    const open = onopen && h('button', { type: 'button', class: 'link', 'aria-label': `${file.plays ? 'Play' : 'Open'} ${file.path}`, onclick: () => onopen(file) }, file.plays ? 'Play' : 'Open')
     const el = h('li', { class: 'file' }, h('label', {}, box, h('span', { class: 'cut', title: file.path }, file.path)), amount, open)
     return { file, box, amount, open, el }
   })
@@ -364,7 +366,7 @@ function makeDetails (id) {
     },
     update (row, open) {
       if (open.files && files?.count !== open.files.length) {
-        files = fileList(open.files, { keepOne: true, onchange: choose, onopen: index => act('openFile', id, index) })
+        files = fileList(open.files, { keepOne: true, onchange: choose, onopen: file => act(file.plays ? 'play' : 'openFile', id, file.index) })
         place.replaceChildren(files.el)
       }
       // While a change is being saved, an older snapshot must not undo a tick.
@@ -508,6 +510,7 @@ function rowMenu (event, row) {
   const item = (icon, label, run) => ({ icon, label, run })
   const action = mainAction(row)
   const items = [
+    ...(row.plays ? [item('film', 'Play in Undertow', () => act('play', row.id))] : []),
     item(action.icon, action.label, () => act(action.command, row.id)),
     item('folder', 'Show in Finder', () => act('show', row.id)),
     item('link', 'Copy magnet link', () => copyLink(row.id)),
