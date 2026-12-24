@@ -12,7 +12,7 @@ const GLIDE = 420 // After three of these a colour has as good as arrived: about
 const RIM = 8 // Extra pixels around the glow while it is blurred, so its edge doesn't go dark.
 const CUT = 140 // The same after a cut to another scene.
 const STILL = 2200 // How long to keep going after the last change.
-const EMBERS = [[0.46, 0.14, 45], [0.4, 0.13, 32], [0.44, 0.12, 55], [0.36, 0.1, 38]] // Without a cover.
+const EMBERS = [[0.4, 0.125, 46], [0.32, 0.1, 30], [0.36, 0.1, 58], [0.26, 0.07, 20]] // Without a cover.
 const VARIABLES = Object.keys(shades(...pair([])))
 
 function canvas (width, height, options) {
@@ -105,8 +105,8 @@ export class Tint extends EventTarget {
     }
     this.#hues = []
     this.#choose(colours)
-    // Darker than the controls' colours, so white words can be read on it.
-    const mesh = colours.length ? colours.map(([light, strength, hue]) => [Math.min(0.5, Math.max(0.34, light * 0.72)), Math.min(0.14, strength), hue]) : EMBERS
+    // Much darker than the controls' colours, so words can be read on it.
+    const mesh = colours.length ? colours.map(([light, strength, hue]) => [Math.min(0.4, Math.max(0.27, light * 0.6)), Math.min(0.125, strength), hue]) : EMBERS
     this.#mesh = Array.from({ length: 4 }, (_, i) => {
       const [light, strength, hue] = mesh[i % mesh.length]
       return labToHex(toLab(showable([light, strength, hue + (i >= mesh.length ? 14 : 0)])))

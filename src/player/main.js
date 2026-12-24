@@ -3,11 +3,12 @@
 
 import { app, BrowserWindow, dialog, Menu, powerSaveBlocker, protocol, screen, session, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { rmSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { coverIn, decodeText, describe, fontsIn, isList, isMedia, isSubtitle, MEDIA_EXTENSIONS, readList, subLanguage, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS, writeList } from './describe.js'
-import { attachment, audioArgs, clipArgs, cover, probe, run, SHIFT, stopAll, stream, subsArgs, subsFromText, supArgs, thumbArgs, videoStream } from './ffmpeg.js'
+import { attachment, audioArgs, clipArgs, cover, probe, run, SHIFT, stopAll, stopStreams, stream, subsArgs, subsFromText, supArgs, thumbArgs, videoStream } from './ffmpeg.js'
 import { Library } from './library.js'
 import { playerMenu as menuTemplate } from './menu.js'
 
@@ -29,6 +30,7 @@ const HEADERS = {
   'Cache-Control': 'no-store'
 }
 const MOST_ITEMS = 2000
+const MOST_AHEAD = 50
 const MOST_THUMBS = 400
 const FAILED = 'That didn’t work. Try again.'
 
@@ -36,6 +38,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: 
 
 let library = null
 let window = null
+let closing = null // Resolves when a window that is closing is really gone.
 let pageReady = false
 let turn = 0 // Goes up each time something else is opened.
 let opened = { items: [], start: 0 } // What the page should be showing.
@@ -45,6 +48,9 @@ let recentShown = []
 let blocker = null
 let lastSnapshot = null
 let lastRecording = null
+let crashed = -Infinity // When the page last broke.
+let sayCrashed = false
+const unfinished = new Set() // Recordings that are being written.
 const files = new Map() // Only files opened here can be read: id -> { path, item, info, subs }.
 
 function check (good, message = FAILED) {
@@ -116,7 +122,7 @@ function imageType (bytes) {
 
 async function coverOf (entry, signal) {
   const index = coverIn(entry.info)
-  const bytes = index >= 0 ? await cover(entry.path, index, signal) : entry.coverFile ? await fs.readFile(entry.coverFile) : null
+  const bytes = index >= 0 ? await cover(entry.path, index, signal) : entry.coverFile ? await readSmall(entry.coverFile) : null
   const type = bytes && imageType(bytes)
   return type ? respond(bytes, type) : nothing()
 }
@@ -132,6 +138,7 @@ async function media ([id, kind, part], ask, signal) {
   const entry = files.get(id)
   if (!entry) return nothing()
   const { path: file, item } = entry
+  if (kind === 'video' || kind === 'audio') await fs.access(file) // Gone is "not found", which the page can tell from broken.
   const number = /^\d{1,5}$/.test(part) ? Number(part) : -1
   if (kind === 'video') {
     const video = item.videos.find(({ index }) => index === Number(ask.get('track'))) || (ask.has('track') ? null : item.videos[0])
@@ -278,6 +285,7 @@ async function coverBeside (file) {
 const subList = entry => entry.subs.map((sub, n) => ({ n, name: sub.name, language: subLanguage(sub.name, entry.item.name) }))
 
 async function look (file) {
+  if (!(await fs.stat(file)).isFile()) throw new Error('Not a file') // Reading a device or a pipe may never end.
   const info = await probe(file)
   const item = describe(info, file)
   if (!item) throw new Error('Not media')
@@ -321,10 +329,13 @@ function sorry (failed) {
  */
 export async function openMedia (paths, { start = 0, add = false } = {}) {
   check(Array.isArray(paths) && paths.length && paths.every(file => typeof file === 'string' && file), 'There is nothing to open.')
+  await closing
   if (!window) add = false
   const now = add ? turn : ++turn
   const before = await expand(paths.slice(0, start))
   const rest = await expand(paths.slice(start))
+  // Looking at hundreds of files takes a while, so the far ones go to the end.
+  rest.push(...before.splice(0, before.length - MOST_AHEAD))
   check(before.length + rest.length, 'There are no films or music in there.')
   const failed = []
   const ahead = await lookAll(before, failed)
@@ -431,12 +442,22 @@ async function showWindow () {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   contents.on('will-navigate', event => event.preventDefault())
   contents.on('will-attach-webview', event => event.preventDefault())
-  contents.on('did-navigate', () => { pageReady = false; stopAll() })
+  contents.on('did-navigate', () => { pageReady = false; stopStreams() })
   contents.on('render-process-gone', (event, details) => {
     console.log(`The player stopped (${details.reason}).`)
     pageReady = false
-    stopAll()
-    if (details.reason !== 'clean-exit' && window === made) contents.reload()
+    stopStreams()
+    stayAwake(null)
+    if (details.reason === 'clean-exit' || window !== made) return
+    const index = opened.items.findIndex(item => item.id === playing)
+    if (index >= 0) opened.start = index
+    // Something in a file that breaks the page would do so again and again.
+    if (performance.now() - crashed < 30_000) {
+      opened = { items: [], start: 0 }
+      sayCrashed = true
+    }
+    crashed = performance.now()
+    contents.reload()
   })
   contents.ipc.handle('undertow', (event, command, args) => reply(event, () => {
     check(Object.hasOwn(commands, command) && Array.isArray(args))
@@ -447,20 +468,21 @@ async function showWindow () {
   for (const name of ['enter-full-screen', 'leave-full-screen', 'always-on-top-changed']) window.on(name, tellState)
   for (const name of ['focus', 'blur']) window.on(name, updateMenu)
   window.on('page-title-updated', event => event.preventDefault())
+  window.on('close', () => { closing ??= new Promise(resolve => made.once('closed', resolve)) })
   window.on('closed', () => {
-    window = null
+    window = closing = null
     pageReady = false
     turn++
     opened = { items: [], start: 0 }
     current = playing = null
     files.clear()
     thumbs.clear()
-    stopAll()
+    stopStreams()
     stayAwake(null)
     library.save()
     updateMenu()
   })
-  await window.loadURL(`${ORIGIN}/player/index.html`)
+  await window.loadURL(`${ORIGIN}/player/index.html`).catch(err => { if (!closing && !made.isDestroyed()) throw err })
 }
 
 async function reply (event, work) {
@@ -489,14 +511,19 @@ function entryOf (id) {
 }
 const isTime = value => Number.isFinite(value) && value >= 0 && value < 1e7
 
-/** "Film 1.02.03.png", or "Film 1.02.03 2.png" if that is taken. */
-async function freeName (dir, item, at, ext) {
+/** Makes an empty "Film 1.02.03.png", or "Film 1.02.03 2.png" if that is taken. */
+async function newFile (dir, item, at, ext) {
   await fs.mkdir(dir, { recursive: true })
   const time = [Math.floor(at / 3600), Math.floor(at / 60) % 60, Math.floor(at) % 60].map((n, place) => place ? String(n).padStart(2, '0') : n).join('.')
   const name = [...item.name.replace(/[/\\:\0]/g, '-')].slice(0, 80).join('')
   for (let n = 1; ; n++) {
     const file = path.join(dir, `${name} ${time}${n > 1 ? ` ${n}` : ''}${ext}`)
-    if (!await fs.access(file).then(() => true, () => false)) return file
+    try {
+      await fs.writeFile(file, '', { flag: 'wx' })
+      return file
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err
+    }
   }
 }
 
@@ -533,6 +560,8 @@ const commands = {
   hello () {
     pageReady = true
     tellState()
+    if (sayCrashed) tell({ type: 'problem', message: 'The player broke down twice, so it stopped playing. One of the files may be damaged.' })
+    sayCrashed = false
     return { ...opened, prefs: library.prefs, recent: showRecent() }
   },
   chooseMedia (add) { return chooseMedia(add === true) },
@@ -571,8 +600,11 @@ const commands = {
   async snapshot (id, at, bytes) {
     const { item } = entryOf(id)
     check(isTime(at) && bytes instanceof Uint8Array && bytes.byteLength < 200_000_000 && imageType(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)) === 'image/png')
-    const file = await freeName(path.join(app.getPath('pictures'), 'Undertow'), item, at, '.png')
-    await fs.writeFile(file, bytes, { flag: 'wx' }).catch(cantSave)
+    const file = await newFile(path.join(app.getPath('pictures'), 'Undertow'), item, at, '.png').catch(cantSave)
+    await fs.writeFile(file, bytes).catch(async err => {
+      await fs.rm(file, { force: true })
+      cantSave(err)
+    })
     lastSnapshot = file
     return path.basename(file)
   },
@@ -581,19 +613,24 @@ const commands = {
     const { path: file, item } = entryOf(id)
     check(isTime(from) && isTime(to) && (audio === undefined || audio === null || Number.isInteger(audio)))
     check(to - from >= 0.5, 'That part is too short to keep.')
-    const out = await freeName(path.join(app.getPath('videos'), 'Undertow'), item, from, item.kind === 'video' ? '.mkv' : '.mka').catch(cantSave)
+    const out = await newFile(path.join(app.getPath('videos'), 'Undertow'), item, from, item.kind === 'video' ? '.mkv' : '.mka').catch(cantSave)
+    unfinished.add(out)
     try {
       await run('ffmpeg', clipArgs(file, item, { from, to, audio, out }))
     } catch (err) {
       await fs.rm(out, { force: true })
       console.log(`Recording: ${err.message}`)
       throw new Error('That part couldn’t be saved. Check that there is space left on this Mac.')
+    } finally {
+      unfinished.delete(out)
     }
     lastRecording = out
     return path.basename(out)
   },
   showRecording () { check(lastRecording); shell.showItemInFolder(lastRecording) },
   fullscreen (on) { window.setFullScreen(on === true) },
+  /** The Mac's own three buttons hide and show together with the controls. */
+  buttons (on) { if (process.platform === 'darwin') window.setWindowButtonVisibility(on === true) },
   onTop (on) { window.setAlwaysOnTop(on === true, 'floating'); tellState() },
   setSize (width, height) {
     check(width > 0 && height > 0 && width < 1e5 && height < 1e5)
@@ -667,7 +704,11 @@ export function registerPlayer () {
   own.setDevicePermissionHandler(() => false)
   own.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'file://*/*'] }, (details, answer) => answer({ cancel: true }))
   own.on('will-download', event => event.preventDefault())
-  app.on('will-quit', () => { stopAll(); library.close() })
+  app.on('will-quit', () => {
+    stopAll()
+    for (const file of unfinished) rmSync(file, { force: true })
+    library.close()
+  })
 }
 
 /** Closes the player's window, if there is one. */

@@ -53,6 +53,34 @@ export function language (code) {
   }
 }
 
+/** "eng", "en" and "en-US" are all "en". */
+function root (code) {
+  try {
+    return new Intl.Locale(code).language ?? ''
+  } catch {
+    return ''
+  }
+}
+const same = (a, b) => root(a) !== '' && root(a) === root(b)
+
+/** Which sound and subtitles to start with, as stream numbers. A preferred
+ *  language comes before what the file wants. `words` can also be 'off'. */
+export function firstTracks ({ audios, subs, subFiles = [] }, { sound = '', words = '' } = {}) {
+  const track = audios.find(track => same(track.language, sound)) ?? audios.find(track => track.default) ?? audios[0]
+  const audio = track?.index ?? null
+  // Forced ones only translate the odd sign or phrase, for those who follow the sound.
+  const forced = subs.find(sub => sub.forced && (!root(sub.language) || same(sub.language, track?.language)))
+  const whole = sub => !sub.forced
+  const pick = sub => sub ? { track: sub.index } : null
+  if (words === 'off') return { audio, words: pick(forced) }
+  const file = subFiles.find(file => same(file.language, words))
+  if (file) return { audio, words: { file: file.n } }
+  const wanted = same(track?.language, words) && forced ? forced : subs.find(sub => whole(sub) && same(sub.language, words))
+  if (wanted) return { audio, words: pick(wanted) }
+  if (subFiles.length) return { audio, words: { file: subFiles[0].n } }
+  return { audio, words: pick(subs.find(sub => whole(sub) && sub.default) ?? forced) }
+}
+
 const SPEAKERS = { 1: 'mono', 2: 'stereo', 6: '5.1', 8: '7.1' }
 export const speakers = n => SPEAKERS[n] ?? `${n} channels`
 

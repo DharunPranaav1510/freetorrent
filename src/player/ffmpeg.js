@@ -41,11 +41,12 @@ function tool (name) {
 }
 
 const running = new Set()
+const streams = new Set()
 
 function start (name, args, stdin = 'ignore') {
   const child = spawn(tool(name), args, { stdio: [stdin, 'pipe', 'pipe'], windowsHide: true })
   running.add(child)
-  const gone = () => running.delete(child)
+  const gone = () => { running.delete(child); streams.delete(child) }
   child.once('exit', gone)
   child.once('error', gone)
   return child
@@ -54,6 +55,10 @@ function start (name, args, stdin = 'ignore') {
 /** Stops every FFmpeg at once: when the window closes or the app quits. */
 export function stopAll () {
   for (const child of running) child.kill('SIGKILL')
+}
+/** Stops only what is being played, not a file that is being looked at or kept. */
+export function stopStreams () {
+  for (const child of streams) child.kill('SIGKILL')
 }
 export const runningCount = () => running.size
 process.once('exit', stopAll)
@@ -136,14 +141,15 @@ export function videoArgs (file, video, { at = 0, copy = true, deinterlace = fal
   const steps = key === null ? [] : [`trim=start=${(at + begin).toFixed(6)}`]
   if (deinterlace) steps.push('bwdif=mode=send_field:deint=all')
   if (width !== wide || height !== tall) steps.push(`scale=${width}:${height}`)
-  if (video.hdr && !deep) steps.push('zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv')
+  // Not every HDR film says which colours it has, and zscale won't guess.
+  if (video.hdr && !deep) steps.push(`setparams=color_primaries=bt2020:color_trc=${video.hlg ? 'arib-std-b67' : 'smpte2084'}:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv`)
   const last = `format=${deep ? 'p010le' : 'yuv420p'}`
   const paint = burn === null
     ? ['-map', `0:${video.index}`, '-vf', [...steps, last].join(',')]
     : ['-filter_complex', `[0:${video.index}]${[...steps, 'null'].join(',')}[v];[0:${burn}]scale=${width}:${height}:flags=bilinear,setpts=PTS+(${burnDelay})/TB[s];[v][s]overlay=eof_action=pass:format=auto,${last}[out]`, '-map', '[out]']
   const rate = String(bitrate(video))
   const codec = deep
-    ? ['-c:v', 'hevc_videotoolbox', '-profile:v', 'main10', '-tag:v', 'hvc1', '-allow_sw', '1', '-b:v', rate, '-color_primaries', 'bt2020', '-color_trc', video.hdr === 'HLG' ? 'arib-std-b67' : 'smpte2084', '-colorspace', 'bt2020nc']
+    ? ['-c:v', 'hevc_videotoolbox', '-profile:v', 'main10', '-tag:v', 'hvc1', '-allow_sw', '1', '-b:v', rate, '-color_primaries', 'bt2020', '-color_trc', video.hlg ? 'arib-std-b67' : 'smpte2084', '-colorspace', 'bt2020nc']
     : chip
       ? ['-c:v', 'h264_videotoolbox', '-profile:v', 'high', '-allow_sw', '1', '-b:v', rate]
       : ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-profile:v', 'high']
@@ -193,6 +199,7 @@ export function audioArgs (file, audio, { at = 0, pitch = 0, begin = 0 } = {}) {
 export async function stream (args, signal) {
   signal?.throwIfAborted()
   const child = start('ffmpeg', args)
+  streams.add(child)
   const stop = () => child.kill('SIGKILL')
   signal?.addEventListener('abort', stop, { once: true })
   let words = ''
@@ -302,9 +309,9 @@ export function thumbArgs (file, video, { at = 0, width = 200 } = {}) {
 // ---------------------------------------------------------------------------
 // Keeping a part of it
 
-/** Copies a part of the file as it is into an MKV. */
+/** Copies a part of the file as it is into an MKV. `out` may be there already, empty. */
 export function clipArgs (file, item, { from: begin, to, audio, out }) {
   const sound = item.audios.some(({ index }) => index === audio) ? [audio] : audio === null ? [] : item.audios.map(({ index }) => index)
   const maps = [...item.videos.slice(0, 1).map(({ index }) => index), ...sound].flatMap(index => ['-map', `0:${index}`])
-  return [...QUIET, '-n', ...from(file, begin), '-t', (to - begin).toFixed(3), ...maps, '-map_chapters', '-1', '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-f', 'matroska', `file:${out}`]
+  return [...QUIET, '-y', ...from(file, begin), '-t', (to - begin).toFixed(3), ...maps, '-map_chapters', '-1', '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-f', 'matroska', `file:${out}`]
 }

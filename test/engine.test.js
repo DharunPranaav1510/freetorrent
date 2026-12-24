@@ -691,6 +691,7 @@ test('16e. only a finished download can go to OneDrive, with only its chosen fil
   assert.equal(row(again, id).cloud, true)
   await fs.rm(path.join(dir, 'Cloud', 'a.bin'))
   await assert.rejects(again.uploadPlan(id), { code: 'gone' })
+  assert.deepEqual((await again.uploadPlan(id, false)).files.map(({ to }) => to), ['sub/b.txt'], 'the rest can still be played')
 })
 
 test('17. removing lists only its own files', async () => {

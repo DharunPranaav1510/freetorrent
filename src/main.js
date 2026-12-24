@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { addresses, currentNetwork } from './network.js'
 import { oneDrives, putInOneDrive, wakeOneDrive } from './onedrive.js'
+import { isList } from './player/describe.js'
 import { isMedia, openMedia, playerMenu, registerPlayer } from './player/main.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -304,8 +305,11 @@ const inOrder = new Intl.Collator('en', { numeric: true }).compare
 async function playTorrent (id, index) {
   const first = index === undefined ? null : await engine.call('locate', id, index)
   if (!latest?.list.find(row => row.id === id)?.finished) return openMedia([first])
-  const { files } = await engine.call('uploadPlan', id)
-  const paths = files.filter(({ to }) => isMedia(to)).sort((a, b) => inOrder(a.to, b.to)).map(({ from }) => from)
+  const { files } = await engine.call('uploadPlan', id, false)
+  const films = files.filter(({ to }) => isMedia(to))
+  // An album often comes with a playlist of itself, which would play it twice.
+  const alone = films.filter(({ to }) => !isList(to))
+  const paths = (alone.length ? alone : films).sort((a, b) => inOrder(a.to, b.to)).map(({ from }) => from)
   const start = first ? paths.indexOf(first) : 0
   await openMedia(start < 0 ? [first] : paths, { start: Math.max(0, start) })
 }

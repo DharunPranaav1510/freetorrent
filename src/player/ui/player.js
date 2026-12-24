@@ -9,7 +9,7 @@ import { clock, titleOf } from './format-time.js'
 import { listenToKeys, showKeys } from './keys.js'
 import { buildDrawer } from './panels.js'
 import { recentChoices } from './playlist-view.js'
-import { buildEmpty, buildMusic } from './views.js'
+import { buildEmpty, buildFilm, buildMusic } from './views.js'
 
 const $ = id => document.getElementById(id)
 
@@ -21,15 +21,16 @@ buildControls(deck, drawer)
 listenToKeys(deck, {
   escape () {
     if (drawer.tab) drawer.close()
-    else if (deck.fullscreen) deck.act('fullscreen')
+    else if (deck.toFull ?? deck.fullscreen) deck.act('fullscreen')
   }
 })
 new ResizeObserver(() => {
   deck.picture.layout()
   deck.subtitles.resize()
 }).observe($('stage'))
+buildFilm(deck, drawer)
 
-deck.on('panel', id => drawer.toggle(id))
+deck.on('panel', id => id ? drawer.toggle(id) : drawer.close())
 deck.on('ask', what => {
   if (what === 'goto') askTime(deck)
   if (what === 'help') showKeys()
@@ -93,8 +94,9 @@ document.addEventListener('drop', async event => {
   event.preventDefault()
   drop.hidden = true
   const add = drawer.tab === 'playlist' && event.clientX > innerWidth - $('drawer').offsetWidth - 12
-  // The app sorts films from subtitles, and answers with a message of its own.
-  const answer = await window.undertow.drop(event.dataTransfer.files, add)
+  // A FileList can’t be passed on, a plain list can. The app sorts films from
+  // subtitles, and answers with a message of its own.
+  const answer = await window.undertow.drop([...event.dataTransfer.files], add)
   if (!answer?.ok) alertBox('That couldn’t be opened', answer?.message || 'It isn’t a film or music.')
 })
 

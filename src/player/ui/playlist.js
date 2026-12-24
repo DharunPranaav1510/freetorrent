@@ -55,6 +55,8 @@ export class Playlist {
     this.items = rest
   }
 
+  sort (compare) { this.items = this.items.toSorted(compare) }
+
   /** Shuffling starts from what is open, so nothing is skipped. */
   setShuffle (on) {
     this.shuffle = on

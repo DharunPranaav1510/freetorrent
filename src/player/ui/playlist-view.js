@@ -5,6 +5,7 @@ import { alertBox, h, icon, play, setText, showMenu, toast, unfold } from '/ui/k
 import { ask } from './deck.js'
 import { clock, length, titleOf } from './format-time.js'
 
+const inOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare // "Part 2" before "Part 10".
 const plain = text => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
 /** The recent files as menu lines, for the panel and the empty window. */
@@ -35,6 +36,24 @@ export function buildPlaylist (deck) {
   find.addEventListener('input', () => page.update())
   find.addEventListener('keydown', event => { if (event.key === 'Escape') { find.value = ''; find.blur(); page.update() } })
 
+  function sort (compare) {
+    deck.list.sort(compare)
+    deck.emit('list')
+  }
+
+  /** Changes the order, and lets every row glide from where it was to its new place. */
+  function glide (change) {
+    const all = [...list.children]
+    const before = all.map(row => row.getBoundingClientRect().top)
+    for (const row of all) row.style.transition = 'none' // Or the places below would be those on the way.
+    change()
+    const by = all.map((row, i) => before[i] - row.getBoundingClientRect().top)
+    all.forEach((row, i) => {
+      row.style.transition = ''
+      if (Math.abs(by[i]) > 1) play(row, { transform: [`translateY(${by[i]}px)`, 'none'] }, { duration: 260 })
+    })
+  }
+
   function makeRow (item) {
     const picture = h('span', { class: 'cover' })
     const image = h('img', { alt: '', loading: 'lazy' })
@@ -57,9 +76,11 @@ export function buildPlaylist (deck) {
         event.preventDefault()
         event.stopPropagation()
         if (!event.altKey) return (by < 0 ? el.previousElementSibling : el.nextElementSibling)?.querySelector('.queue-main')?.focus()
-        deck.list.move(item.id, deck.list.items.indexOf(item) + by)
-        deck.emit('list')
-        page.update()
+        glide(() => {
+          deck.list.move(item.id, deck.list.items.indexOf(item) + by)
+          deck.emit('list')
+          page.update()
+        })
         main.focus()
       } else if (event.key === 'Backspace' || event.key === 'Delete') {
         event.preventDefault()
@@ -70,6 +91,7 @@ export function buildPlaylist (deck) {
     el.addEventListener('contextmenu', event => showMenu(event, titleOf(item), [
       { icon: 'play', label: 'Play', run: () => deck.open(item.id) },
       { icon: 'folder', label: 'Show in Finder', run: () => ask('show', item.id).catch(err => deck.problem(err)) },
+      ...(deck.list.items.length > 1 ? [null, { icon: 'list', label: 'Sort by name', run: () => sort((a, b) => inOrder(titleOf(a), titleOf(b))) }, { icon: 'clock', label: 'Sort by length', run: () => sort((a, b) => a.duration - b.duration) }] : []),
       null, { icon: 'remove', label: 'Remove', run: () => deck.remove(item.id) }
     ]))
     // Dragging: the row follows the pointer and the others step aside.
@@ -98,12 +120,14 @@ export function buildPlaylist (deck) {
       const stop = event => {
         abort.abort()
         el.classList.remove('dragged')
-        for (const row of [el, ...siblings]) row.style.transform = ''
-        if (moved && event.type === 'pointerup' && to !== from) {
-          deck.list.move(item.id, to)
-          deck.emit('list')
-          page.update()
-        }
+        glide(() => {
+          for (const row of [el, ...siblings]) row.style.transform = ''
+          if (moved && event.type === 'pointerup' && to !== from) {
+            deck.list.move(item.id, to)
+            deck.emit('list')
+            page.update()
+          }
+        })
         setTimeout(() => { moved = false })
       }
       addEventListener('pointermove', move, { signal })
@@ -117,7 +141,7 @@ export function buildPlaylist (deck) {
     el: h('div', { class: 'page queue-page' },
       h('div', { class: 'queue-head' }, h('label', { class: 'find' }, icon('search', 14), find), h('button', { type: 'button', class: 'button small main', onclick: () => deck.act('enqueue') }, icon('plus', 13, 2), 'Add')),
       list, nothing, foot),
-    shown: () => rows.get(deck.list.current)?.scrollIntoView({ block: 'nearest' }),
+    shown: () => rows.get(deck.list.current)?.scrollIntoView({ block: 'center' }),
     update () {
       const { items } = deck.list
       const words = plain(find.value).split(/\s+/)
@@ -148,7 +172,7 @@ export function buildPlaylist (deck) {
       }
       nothing.hidden = shown.length > 0
       setText(nothing, items.length ? 'Nothing with that name.' : 'Drop films or music here, or press Add.')
-      setText(total, items.length ? `${items.length} ${items.length === 1 ? 'file' : 'files'}, ${length(Math.round(deck.list.duration / 60) * 60 || deck.list.duration)}` : 'Empty')
+      setText(total, items.length ? `${items.length} ${items.length === 1 ? 'file' : 'files'}, ${length(deck.list.duration < 600 ? deck.list.duration : Math.round(deck.list.duration / 60) * 60)}` : 'Empty')
       loop.dataset.mode = deck.list.loop
       loop.setAttribute('aria-label', `Repeat: ${{ none: 'off', all: 'all', one: 'this one' }[deck.list.loop]}`)
       loop.title = loop.getAttribute('aria-label')

@@ -2,8 +2,9 @@
 // right-click menu. It hides when nothing happens while a film plays.
 
 import { button, dialogOpen, h, icon, play, pop, setText, showDialog, showMenu } from '/ui/kit.js'
-import { LOOPS, SPEEDS } from './deck.js'
+import { LOOPS, SPEEDS, ask } from './deck.js'
 import { clock, percent, readClock, times, titleOf, trackName } from './format-time.js'
+import { playIcon } from './icons.js'
 import { makeSeek } from './seek.js'
 
 const IDLE = 2500
@@ -65,13 +66,14 @@ export function buildControls (deck, drawer) {
   record.append(recordTime)
   const pin = key('pin', 'Stay on top', act('onTop'), { 'aria-pressed': 'false' }, 17)
   const extras = h('div', { class: 'extras glass' }, snapshot, record, pin)
-  $('top').append(h('div', { class: 'title' }, title, under), extras)
+  $('top').append(h('div', { class: 'title glass' }, title, under), extras)
 
   // Dock -------------------------------------------------------------------
   const seek = makeSeek(deck)
   const now = h('button', { type: 'button', class: 'time', title: 'Go to a time', onclick: act('goto') })
   const rest = h('button', { type: 'button', class: 'time rest', title: 'Show the whole length or what is left', onclick: () => { deck.setPref('remaining', !deck.prefs.remaining); times_() } })
-  const main = key('play', 'Play', act('play'), { class: 'main-key' }, 20)
+  const main = key('play', 'Play', act('play'), { class: 'main-key' })
+  main.replaceChildren(playIcon())
   const previous = key('previous', 'Previous', act('previous'))
   const next = key('next', 'Next', act('next'))
   const skip = (name, glyph, label) => {
@@ -124,7 +126,7 @@ export function buildControls (deck, drawer) {
 
   function state () {
     const { playing } = deck
-    setGlyph(main, deck.finished ? 'retry' : playing ? 'pause' : 'play', 20, 1.8)
+    main.dataset.glyph = deck.finished ? 'retry' : playing ? 'pause' : 'play'
     setLabel(main, deck.finished ? 'Play again' : playing ? 'Pause' : 'Play')
     main.classList.toggle('waiting', deck.waiting && !!deck.item)
     document.body.classList.toggle('is-playing', playing)
@@ -197,9 +199,14 @@ export function buildControls (deck, drawer) {
   deck.on('say', ({ text, icon: glyph, level }) => {
     clearTimeout(saying)
     const fresh = !say.firstElementChild
-    const bar = level === undefined ? null : h('span', { class: 'say-bar' }, h('i'))
+    const before = say.querySelector('.say-bar')
+    const bar = level === undefined ? null : before ?? h('span', { class: 'say-bar' }, h('i'))
     if (bar) bar.firstElementChild.style.width = `${Math.min(1, level) * 100}%`
-    say.replaceChildren(h('div', { class: 'glass' }, glyph ? icon(glyph, 17, 1.6) : null, h('span', { class: 'cut' }, text), bar))
+    if (bar && before) { // The same message with another number: its bar glides on.
+      before.parentElement.getAnimations().forEach(old => old.cancel())
+      setText(say.querySelector('.cut'), text)
+      say.querySelector('svg').replaceWith(icon(glyph, 17, 1.6))
+    } else say.replaceChildren(h('div', { class: 'glass' }, glyph ? icon(glyph, 17, 1.6) : null, h('span', { class: 'cut' }, text), bar))
     if (fresh) play(say.firstElementChild, { opacity: [0, 1], transform: ['translateY(-8px) scale(0.96)', 'none'] }, { duration: 200 })
     saying = setTimeout(async () => {
       const old = say.firstElementChild
@@ -207,24 +214,29 @@ export function buildControls (deck, drawer) {
       old.remove()
     }, 1400)
   })
-  deck.on('flash', () => play($('flash'), { opacity: [0.85, 0] }, { duration: 420, easing: 'ease-out' }))
+  deck.on('flash', () => play($('flash'), { opacity: [0.5, 0] }, { duration: 360, easing: 'ease-out' }))
 
   // Hiding -----------------------------------------------------------------
   let timer = null
   let over = false
   const busy = () => !deck.playing || deck.music || over || seek.busy || drawer.tab || dialogOpen() || document.querySelector('.menu') || dock.querySelector(':focus-visible') || extras.querySelector(':focus-visible')
   function wake () {
-    document.body.classList.remove('quiet')
+    quiet(false)
     clearTimeout(timer)
     timer = setTimeout(function rest () {
       if (busy()) { timer = setTimeout(rest, 700); return }
-      document.body.classList.add('quiet')
-      lift()
+      quiet(true)
     }, IDLE)
     lift()
   }
+  function quiet (on) {
+    if (document.body.classList.contains('quiet') === on) return
+    document.body.classList.toggle('quiet', on)
+    lift()
+    ask('buttons', !on).catch(() => {})
+  }
   /** Subtitles step up while the bar is there. */
-  function lift () { deck.subtitles.set({ lift: document.body.classList.contains('quiet') || deck.music ? 0 : $('dock').offsetHeight }) }
+  function lift () { deck.subtitles.set({ lift: document.body.classList.contains('quiet') ? 0 : $('dock').offsetHeight }) }
   let where = ''
   document.addEventListener('pointermove', event => {
     // The browser sends a move when things shift under a pointer that stands still.

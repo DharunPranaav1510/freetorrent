@@ -93,7 +93,7 @@ test('two equal colours do not take turns', () => {
 })
 
 test('every tint can be read on dark glass, and words can be read on every tint', () => {
-  const glass = '#2a2725' // The lightest the glass gets.
+  const glass = '#463b34' // The lightest the glass gets, over a white film.
   for (let h = 0; h < 360; h += 5) {
     for (const light of [0.2, 0.5, 0.95]) {
       for (const strength of [0.04, 0.12, 0.3]) {
@@ -103,7 +103,12 @@ test('every tint can be read on dark glass, and words can be read on every tint'
         assert.ok(contrast(css['--tint-2'], glass) >= 3, `${css['--tint-2']} on glass`)
         assert.ok(contrast(css['--tint'], css['--on-tint']) >= 4.5, `${css['--on-tint']} on ${css['--tint']}`)
         assert.ok(contrast(css['--tint-deep'], '#ffffff') >= 12)
-        assert.ok(hueGap(toLch(first)[2], h) < 3)
+        assert.ok(contrast(css['--tint-ink'], glass) >= 4.5, `${css['--tint-ink']} on glass`)
+        const [, , shown] = toLch(first)
+        assert.ok(shown < 172 || shown > 236, `${css['--tint']} is teal`)
+        const orange = toLch(hexToLab(ORANGE))[2]
+        if (hueGap(h, orange) > 45 && (h < 172 || h > 236)) assert.ok(hueGap(shown, h) < 3)
+        else if (hueGap(h, orange) <= 45) assert.ok(hueGap(shown, orange) <= hueGap(h, orange) + 1, 'warm colours lean towards orange')
       }
     }
   }

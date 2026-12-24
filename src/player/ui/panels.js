@@ -2,7 +2,7 @@
 // facts about the file. Every control reads its value from the deck, so keys,
 // menu and panel always agree.
 
-import { button, h, icon, play, setText, unfold } from '/ui/kit.js'
+import { button, h, icon, play, setText, showDialog, unfold } from '/ui/kit.js'
 import { key, range } from './controls.js'
 import { ASPECTS, LOOPS, SPEEDS } from './deck.js'
 import { clock, decibels, delay, language, length, percent, speakers, times, trackName } from './format-time.js'
@@ -22,6 +22,7 @@ const CHARSETS = {
   'windows-1253': 'Greek', 'windows-1254': 'Turkish', 'windows-1255': 'Hebrew', 'windows-1256': 'Arabic', 'windows-1257': 'Baltic', 'windows-1258': 'Vietnamese',
   'windows-874': 'Thai', shift_jis: 'Japanese', gb18030: 'Chinese, simplified', big5: 'Chinese, traditional', 'euc-kr': 'Korean'
 }
+const LANGUAGES = Object.fromEntries(['en', 'ar', 'bn', 'zh', 'cs', 'da', 'nl', 'fi', 'fr', 'de', 'el', 'gu', 'he', 'hi', 'hu', 'id', 'it', 'ja', 'kn', 'ko', 'ml', 'mr', 'no', 'fa', 'pl', 'pt', 'pa', 'ro', 'ru', 'es', 'sv', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'vi'].map(code => [code, language(code)]))
 const EFFECTS = { none: 'None', sepia: 'Sepia', negative: 'Negative', grey: 'Grey', posterise: 'Poster', gradient: 'Edges', threshold: 'Ink' }
 const COLOURS = { White: '#ffffff', Cream: '#fff0c9', Yellow: '#ffd83d', Orange: '#ff9a4d', Green: '#8ee6a0', Black: '#000000' }
 const STEREO = { stereo: 'Stereo', mono: 'Mono', left: 'Left only', right: 'Right only', reverse: 'Swapped' }
@@ -35,7 +36,7 @@ class Page {
 
   /** A heading with its lines. With `on` it gets a switch that folds them away. */
   section (title, { on, reset, when } = {}, ...lines) {
-    const body = h('div', { class: 'lines' }, lines)
+    const body = h('div', { class: 'lines' }, lines.flat())
     const back = reset && h('button', { type: 'button', class: 'link reset', onclick: reset.run }, 'Reset')
     const id = `section-${++count}`
     const toggle = on && h('input', { type: 'checkbox', class: 'switch', role: 'switch', 'aria-labelledby': id, onchange: () => on.set(toggle.checked) })
@@ -135,6 +136,20 @@ const changed = (settings, defaults, keys) => () => keys.some(name => !near(sett
 const pick = (defaults, keys) => structuredClone(Object.fromEntries(keys.map(name => [name, defaults[name]])))
 const small = (text, run, props = {}) => button(text, { ...props, class: `small ${props.class ?? ''}`, onclick: run })
 
+/** Asks for a few words. Resolves with null when there are none. */
+function askName (title, label) {
+  return showDialog('goto', close => {
+    const field = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 60, 'aria-label': label })
+    const send = event => {
+      event.preventDefault()
+      close(field.value.trim() || null)
+    }
+    return [h('form', { onsubmit: send },
+      h('div', { class: 'dialog-body' }, h('h2', {}, title), h('label', { class: 'field' }, field)),
+      h('div', { class: 'dialog-foot' }, h('span', { class: 'push' }), button('Cancel', { onclick: () => close() }), h('button', { type: 'submit', class: 'button main' }, 'Save')))]
+  })
+}
+
 // Playback --------------------------------------------------------------------
 
 function playbackPage (deck) {
@@ -186,7 +201,8 @@ function playbackPage (deck) {
     page.section('Chapters', { when: () => deck.item?.chapters?.length > 0 }, chapters),
     page.section('Bookmarks', {}, bookmarks, small('Add one here', () => deck.act('bookmark'))),
     page.section('Timing', { reset: { when: () => deck.audioDelay !== 0 || deck.subtitles.settings.delay !== 0, run: () => { deck.setAudioDelay(0, true); deck.setSubtitles({ delay: 0 }) } } },
-      audioDelay(page, deck, 'Sound'), subtitleDelay(page, deck, 'Subtitles')),
+      audioDelay(page, deck, 'Sound'), subtitleDelay(page, deck, 'Subtitles'),
+      page.toggle('Wait for wireless headphones', () => deck.prefs.inTime, on => deck.setPref('inTime', on), 'Their sound comes late, so it is sent sooner')),
     page.section('At the start and end', {},
       page.toggle('Carry on where you stopped', () => deck.prefs.resume, on => deck.setPref('resume', on)),
       page.toggle('Close the window at the end', () => deck.prefs.closeAtEnd, on => deck.setPref('closeAtEnd', on))))
@@ -203,7 +219,7 @@ function soundPage (deck) {
   const now = () => deck.sound.settings
   const COMPRESSOR = {
     threshold: ['Starts at', 0.5, n => decibels(n)], ratio: ['How strongly', 0.5, n => `${Number(n.toFixed(1))} to 1`], knee: ['Softness', 0.5, n => decibels(n)],
-    attack: ['Reacts in', 0.5, n => `${Math.round(n)} ms`], release: ['Lets go in', 1, n => `${Math.round(n)} ms`], makeup: ['Louder after', 0.5, n => decibels(n)]
+    rmsPeak: ['Follows', 0.05, n => n < 0.05 ? 'Average' : n > 0.95 ? 'Peaks' : percent(n)], attack: ['Reacts in', 0.5, n => `${Math.round(n)} ms`], release: ['Lets go in', 1, n => `${Math.round(n)} ms`], makeup: ['Louder after', 0.5, n => decibels(n)]
   }
   const SPATIAL = { size: 'Room size', width: 'Width', wet: 'Echo', dry: 'Direct sound', damp: 'Softer walls' }
   const parts = (name, list) => Object.entries(list).map(([id, [label, step, show]]) => {
@@ -223,12 +239,38 @@ function soundPage (deck) {
     h('div', { class: 'band preamp' }, bar('Preamp', () => now().preamp, preamp => own({ preamp })), h('span', {}, 'Pre')),
     BANDS.map((band, i) => h('div', { class: 'band' }, bar(`${hertz(band)} hertz`, () => now().bands[i], n => own({ bands: now().bands.with(i, n) })), h('span', {}, hertz(band)))))
 
+  // The person's own presets are told apart by what they hold, not by a name in the settings.
+  const mine = () => Object.entries(deck.prefs.presets).find(([, set]) => near(set, { preamp: now().preamp, bands: now().bands }))?.[0]
+  const chosen = () => PRESETS[now().preset] ? now().preset : mine() === undefined ? 'own' : `mine ${mine()}`
+  const presets = () => ({
+    ...(chosen() === 'own' ? { own: 'Not saved' } : {}),
+    ...Object.fromEntries(Object.keys(deck.prefs.presets).map(name => [`mine ${name}`, name])),
+    ...Object.fromEntries(Object.entries(PRESETS).map(([id, { label }]) => [id, label]))
+  })
+  const usePreset = id => {
+    if (PRESETS[id]) deck.setSound({ preset: id, preamp: PRESETS[id].preamp, bands: [...PRESETS[id].bands] })
+    else if (id !== 'own') own(structuredClone(deck.prefs.presets[id.slice(5)]))
+  }
+  const keep = small('Save as a preset', async () => {
+    const name = await askName('Save this preset', 'Name')
+    if (name) deck.setPref('presets', { ...deck.prefs.presets, [name]: { preamp: now().preamp, bands: [...now().bands] } })
+  })
+  const forget = small('Remove this preset', () => {
+    const { [mine()]: gone, ...rest } = deck.prefs.presets
+    deck.setPref('presets', rest)
+  })
+  page.follow(() => {
+    keep.hidden = chosen() !== 'own'
+    forget.hidden = !chosen().startsWith('mine ')
+  })
+
   let outputs = [{ id: '', name: 'The Mac’s choice' }]
   page.shown = async () => {
     const found = await deck.sound.outputs().catch(() => [])
     outputs = [{ id: '', name: 'The Mac’s choice' }, ...found.filter(({ id }) => id && id !== 'default')]
     page.update()
   }
+  deck.on('outputs', () => page.shown())
 
   page.el = h('div', { class: 'page' },
     page.section('Sound', { reset: { when: () => now().volume !== 1 || now().balance !== 0 || now().stereo !== 'stereo' || deck.pitch !== 0 || deck.audioDelay !== 0, run: () => { deck.setSound(pick(SOUND, ['volume', 'balance', 'stereo'])); deck.setPitch(0); deck.setAudioDelay(0, true) } } },
@@ -237,11 +279,12 @@ function soundPage (deck) {
       page.slider('Pitch', { min: -12, max: 12, step: 1, middle: 0, reset: 0, late: true, show: n => n ? `${n > 0 ? '+' : '−'}${Math.abs(n)}` : 'Normal', get: () => deck.pitch, set: n => deck.setPitch(n) }),
       audioDelay(page, deck, 'Delay'),
       page.select('Track', () => ({ ...Object.fromEntries((deck.item?.audios ?? []).map((track, i) => [track.index, trackName(track, i)])), none: 'Off' }), () => deck.audio ?? 'none', value => deck.setAudio(value === 'none' ? null : Number(value)), () => deck.item?.audios.length > 0),
-      page.select('Play through', () => Object.fromEntries(outputs.map(({ id, name }) => [id, name])), () => deck.output ?? '', id => deck.setOutput(id)),
+      page.select('Start with', { '': 'The file’s choice', ...LANGUAGES }, () => deck.prefs.soundLanguage, language => deck.setPref('soundLanguage', language)),
+      page.select('Play through', () => Object.fromEntries(outputs.map(({ id, name }) => [id, name])), () => deck.sound.output.id, id => deck.setOutput(id)),
       page.select('Speakers', STEREO, () => now().stereo, stereo => deck.setSound({ stereo }))),
     page.section('Equaliser', { on: { get: () => now().eqOn, set: eqOn => deck.setSound({ eqOn }) }, reset: { when: () => now().preset !== 'flat', run: () => deck.setSound(pick(SOUND, ['preamp', 'bands', 'preset'])) } },
-      page.select('Preset', () => ({ ...(PRESETS[now().preset] ? {} : { own: 'Your own' }), ...Object.fromEntries(Object.entries(PRESETS).map(([id, { label }]) => [id, label])) }), () => PRESETS[now().preset] ? now().preset : 'own', preset => PRESETS[preset] && deck.setSound({ preset, preamp: PRESETS[preset].preamp, bands: [...PRESETS[preset].bands] })),
-      equaliser),
+      page.select('Preset', presets, chosen, usePreset),
+      equaliser, keep, forget),
     page.section('Quick fixes', {},
       page.toggle('Even loudness', () => now().normalise, normalise => deck.setSound({ normalise }), 'Quiet films louder, loud ones softer'),
       page.toggle('Headphones', () => now().headphone, headphone => deck.setSound({ headphone }), 'As if the speakers stood in front of you'),
@@ -326,11 +369,12 @@ function subtitlesPage (deck) {
 
   page.el = h('div', { class: 'page' },
     page.section('Show', {}, list, small('Add a file', () => deck.act('addSubtitles')),
+      page.select('Start with', { '': 'The file’s choice', off: 'No subtitles', ...LANGUAGES }, () => deck.prefs.wordLanguage, language => deck.setPref('wordLanguage', language)),
       page.select('Alphabet', CHARSETS, () => now().charset, set('charset'), () => deck.words?.file !== undefined)),
     page.section('Timing', { reset: { when: changed(now, SUBTITLE, ['delay', 'speed']), run: () => deck.setSubtitles(pick(SUBTITLE, ['delay', 'speed'])) } },
       subtitleDelay(page, deck, 'Delay'),
       slide('Speed', 'speed', { min: 0.8, max: 1.25, step: 0.001, middle: 1, show: n => `${n.toFixed(3)}×` }),
-      h('div', { class: 'jumps' }, small('Previous line', () => deck.act('previousLine')), small('Next line', () => deck.act('nextLine')))),
+      h('div', { class: 'jumps' }, small('Previous line', () => deck.act('previousLine')), small('Next line', () => deck.act('nextLine')), small('Line up now', () => deck.act('lineNow'), { title: 'Press when you hear the words of the nearest line' }))),
     page.section('Look', { reset: { when: changed(now, SUBTITLE, look), run: () => deck.setSubtitles(pick(SUBTITLE, look)) } },
       slide('Size', 'scale', { min: 0.4, max: 3, step: 0.05, middle: 1, show: percent }),
       slide('Height', 'position', { min: 0, max: 100, step: 1, show: n => n === 0 ? 'Bottom' : n === 100 ? 'Top' : `${n}%` }),

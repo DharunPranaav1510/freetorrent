@@ -1,6 +1,6 @@
 // The player's own icons, in the same 16 by 16 line style as the kit's.
 
-import { ICONS } from '/ui/kit.js'
+import { ICONS, icon } from '/ui/kit.js'
 
 Object.assign(ICONS, {
   blank: 'M0 0',
@@ -40,3 +40,17 @@ Object.assign(ICONS, {
   grip: 'M6 4.4v.1M10 4.4v.1M6 8v.1M10 8v.1M6 11.6v.1M10 11.6v.1',
   trash: 'M3.4 4.6h9.2M6.4 4.4V3.2h3.2v1.2M4.6 4.8l.5 7.4c0 .6.4 1 1 1h3.8c.6 0 1-.4 1-1l.5-7.4'
 })
+
+/** The middle button's picture. The stylesheet moves its halves between play and pause. */
+export function playIcon () {
+  const svg = icon('retry', 20, 1.8)
+  svg.firstChild.setAttribute('class', 'again')
+  for (const [name, d] of [['left', 'M5 4L6.4 4L6.4 12L5 12Z'], ['right', 'M9.6 4L11 4L11 12L9.6 12Z']]) {
+    const half = svg.firstChild.cloneNode()
+    half.setAttribute('class', name)
+    half.setAttribute('d', d)
+    half.setAttribute('stroke-width', 1.2)
+    svg.append(half)
+  }
+  return svg
+}

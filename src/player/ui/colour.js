@@ -3,8 +3,8 @@
 // halfway between two colours looks like halfway. OKLCH is the same thing
 // written as [lightness, strength, hue].
 
-/** Undertow's own orange, for pictures that have no colour of their own. */
-export const ORANGE = '#ff6b00'
+/** Undertow's own orange in the dark, for pictures that have no colour of their own. */
+export const ORANGE = '#ff7a1a'
 
 const toLinear = v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
 const toScreen = v => v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055
@@ -158,27 +158,38 @@ export function difference (one, two) {
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
 
-/** A colour from the picture, made light enough for dark glass and strong
- *  enough to be a colour. */
-export const forControls = ([light, strength, hue]) => showable([clamp(light, 0.7, 0.8), clamp(strength * 1.15, 0.1, 0.2), hue])
+const CALM = [172, 236] // Teal and cyan. Undertow leaves those out, so water turns blue or green.
+
+/** A colour from the picture, made light enough for dark glass and strong enough
+ *  to be a colour. Skin, sand and wood would be a dull brown, so warm
+ *  colours lean towards Undertow's orange, faint ones the most. */
+export function forControls ([light, strength, hue]) {
+  const [, full, orange] = toLch(hexToLab(ORANGE))
+  const near = clamp(1.4 - hueGap(hue, orange) / 30, 0, 1)
+  const warm = near * clamp((0.17 - strength) / 0.06, 0, 1)
+  hue += ((orange - hue + 540) % 360 - 180) * near * (warm * 0.3 + 0.5)
+  if (hue > CALM[0] && hue < CALM[1]) hue = hue < 200 ? CALM[0] - 12 : CALM[1] + 6
+  return showable([clamp(light, 0.72, 0.8), Math.max(clamp(strength * 1.15, 0.12, 0.2), full * warm), hue])
+}
 
 /** The two colours for the controls, in OKLab. With one colour in the picture
  *  the second is its neighbour. */
 export function pair (colours) {
-  if (!colours.length) return [hexToLab(ORANGE), hexToLab('#ffa64d')]
+  if (!colours.length) return [hexToLab(ORANGE), hexToLab('#ffb057')]
   const [first, second = [first[0] + 0.06, first[1], (first[2] + 35) % 360]] = colours
   return [forControls(first), forControls(second)].map(toLab)
 }
 
 /** Everything the stylesheet needs, from the two colours in OKLab. */
 export function shades (first, second) {
-  const [, strength, hue] = toLch(first)
+  const [light, strength, hue] = toLch(first)
   const make = (l, c) => labToHex(toLab(showable([l, Math.min(strength, c), hue])))
   return {
     '--tint': labToHex(first),
     '--tint-2': labToHex(second),
+    '--tint-ink': make(Math.max(light, 0.8), 0.15), // For words: lighter, so small letters can be read on glass.
     '--tint-deep': make(0.2, 0.035),
-    '--tint-soft': `rgb(${labToRgb(first).join(' ')} / 0.18)`,
+    '--tint-soft': `rgb(${labToRgb(first).join(' ')} / 0.2)`,
     '--on-tint': make(0.19, 0.03) // A tint is always light, so words on it are always dark.
   }
 }

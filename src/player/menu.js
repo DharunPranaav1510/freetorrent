@@ -38,8 +38,8 @@ export function playerMenu (send) {
       item('Next Picture', 'frame'),
       item('Previous Picture', 'frameBack'),
       line,
-      item('Faster', 'faster'),
-      item('Slower', 'slower'),
+      item('Faster', 'faster', { key: `${COMMAND}+Plus` }),
+      item('Slower', 'slower', { key: `${COMMAND}+-` }),
       item('Normal Speed', 'normalSpeed'),
       line,
       item('Next Chapter', 'nextChapter'),
@@ -54,7 +54,7 @@ export function playerMenu (send) {
       item('Open Media…', 'open', { key: `Shift+${COMMAND}+O` }),
       item('Playlist', 'playlist', { key: `Shift+${COMMAND}+P` }),
       item('Media Information', 'info', { key: `${COMMAND}+I` }),
-      item('Quit at the End', 'quitAtEnd')
+      item('Close at the End', 'quitAtEnd')
     ]),
     several('Audio', [
       item('Louder', 'volumeUp'),
@@ -62,6 +62,7 @@ export function playerMenu (send) {
       item('Mute', 'mute'),
       line,
       item('Next Audio Track', 'audioTrack'),
+      item('Next Speakers', 'nextOutput'),
       item('Sound Later', 'audioDelayUp'),
       item('Sound Earlier', 'audioDelayDown'),
       line,
@@ -80,8 +81,8 @@ export function playerMenu (send) {
       line,
       item('Next Aspect Ratio', 'aspect'),
       item('Next Crop', 'crop'),
-      item('Zoom In', 'zoomIn', { key: `${COMMAND}+Plus` }),
-      item('Zoom Out', 'zoomOut', { key: `${COMMAND}+-` }),
+      item('Zoom In', 'zoomIn'),
+      item('Zoom Out', 'zoomOut'),
       item('Rotate', 'rotate'),
       item('Deinterlace', 'deinterlace'),
       line,

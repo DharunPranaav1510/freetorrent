@@ -9,7 +9,7 @@ const RIGHT = '→'
 /** Each line: what the help sheet shows, what it does, and the keys with their action. */
 const SHEET = [
   ['Playing', [
-    ['Space', 'Play or pause', { ' ': 'play' }],
+    ['Space', 'Play or pause', { ' ': 'play', 'Meta+p': 'play' }],
     ['S', 'Stop', { s: 'stop' }],
     ['P  N', 'Previous, next', { p: 'previous', n: 'next', 'Meta+ArrowLeft': 'previous', 'Meta+ArrowRight': 'next' }],
     [`${LEFT}  ${RIGHT}`, '10 seconds', { ArrowLeft: 'back10', ArrowRight: 'forward10', 'Alt+ArrowLeft': 'back10', 'Alt+ArrowRight': 'forward10', 'Alt+Meta+ArrowLeft': 'back10', 'Alt+Meta+ArrowRight': 'forward10' }],
@@ -17,7 +17,7 @@ const SHEET = [
     [`⇧⌘${LEFT}  ⇧⌘${RIGHT}`, '1 minute', { 'Shift+Meta+ArrowLeft': 'back60', 'Shift+Meta+ArrowRight': 'forward60', 'Ctrl+ArrowLeft': 'back60', 'Ctrl+ArrowRight': 'forward60' }],
     [`⌥⇧⌘${LEFT}  ⌥⇧⌘${RIGHT}`, '5 minutes', { 'Alt+Shift+Meta+ArrowLeft': 'back300', 'Alt+Shift+Meta+ArrowRight': 'forward300', 'Ctrl+Alt+ArrowLeft': 'back300', 'Ctrl+Alt+ArrowRight': 'forward300' }],
     ['⇧E  E', 'One frame back, one on', { e: 'frame', 'Shift+e': 'frameBack' }],
-    ['−  +', 'Slower, faster', { '-': 'slower', '+': 'faster' }],
+    ['−  +', 'Slower, faster. With ⌘ too', { '-': 'slower', '+': 'faster', 'Meta+-': 'slower', 'Meta++': 'faster', 'Meta+=': 'faster' }],
     ['[  ]', 'Slower, faster in small steps', { '[': 'slowerFine', ']': 'fasterFine' }],
     ['=', 'Normal speed', { '=': 'normalSpeed' }],
     ['⇧P  ⇧N', 'Previous, next chapter', { 'Shift+p': 'previousChapter', 'Shift+n': 'nextChapter' }],
@@ -31,6 +31,7 @@ const SHEET = [
     ['↑  ↓', 'Volume. The scroll wheel works too', { ArrowUp: 'volumeUp', ArrowDown: 'volumeDown', 'Meta+ArrowUp': 'volumeUp', 'Meta+ArrowDown': 'volumeDown' }],
     ['M', 'Sound off or on', { m: 'mute', 'Alt+Meta+ArrowDown': 'mute' }],
     ['B', 'Next sound track', { b: 'audioTrack' }],
+    ['⇧A', 'Next speakers', { 'Shift+a': 'nextOutput' }],
     ['J  K', 'Sound earlier, later', { j: 'audioDelayDown', k: 'audioDelayUp' }]
   ]],
   ['Subtitles', [
@@ -51,7 +52,7 @@ const SHEET = [
     ['⇧C', 'Next visualiser', { 'Shift+c': 'visual' }]
   ]],
   ['Window', [
-    ['F', 'Full screen', { f: 'fullscreen', F11: 'fullscreen' }],
+    ['F', 'Full screen', { f: 'fullscreen', 'Meta+f': 'fullscreen', F11: 'fullscreen' }],
     ['W', 'Small window on top', { w: 'miniWindow' }],
     ['U', 'Stay on top', { u: 'onTop' }],
     ['Q', 'Playlist', { q: 'playlist' }],

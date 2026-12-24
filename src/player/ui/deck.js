@@ -2,7 +2,7 @@
 // action that a button, a key or the menu can ask for.
 
 import { alertBox } from '/ui/kit.js'
-import { clock, delay, percent, times, titleOf, trackName } from './format-time.js'
+import { clock, delay, firstTracks, percent, times, titleOf, trackName } from './format-time.js'
 import { Picture, PICTURE } from './picture.js'
 import { Playlist } from './playlist.js'
 import { Sound } from './sound.js'
@@ -14,7 +14,7 @@ import { Visuals, VISUALS } from './visuals.js'
 export const ASPECTS = ['default', '16:9', '4:3', '1:1', '16:10', '2.21:1', '2.35:1', '2.39:1', '5:4']
 export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3, 4]
 export const LOOPS = { none: 'Off', all: 'All', one: 'This one' }
-const PREFS = { sound: {}, picture: {}, subtitles: {}, loop: 'none', shuffle: false, visual: 'columns', remaining: true, colours: true, glow: true, resume: true, closeAtEnd: false }
+const PREFS = { sound: {}, picture: {}, subtitles: {}, loop: 'none', shuffle: false, visual: 'columns', remaining: true, colours: true, glow: true, resume: true, closeAtEnd: false, output: '', soundLanguage: '', wordLanguage: '', inTime: true, presets: {} }
 
 // How a picture is turned or cut belongs to one film, so it isn't kept for the next.
 const KEPT = ['adjustOn', 'brightness', 'contrast', 'saturation', 'hue', 'gamma', 'sharpen', 'blur', 'grain', 'effect']
@@ -52,9 +52,11 @@ export class Deck extends EventTarget {
     this.rate = 1
     this.a = null
     this.b = null
+    this.ahead = 0 // How much earlier the sound is sent, for headphones that are late.
     this.recordFrom = null
     this.recent = []
     this.fullscreen = false
+    this.toFull = null // What full screen is changing to, while it does.
     this.onTop = false
     this.small = null // The size to go back to from the small window.
     this.target = null // Where a jump is going, until it gets there.
@@ -81,7 +83,7 @@ export class Deck extends EventTarget {
   #watch () {
     const { video, source } = this
     const state = () => this.emit('state')
-    video.addEventListener('play', () => { this.finished = false; state(); this.report() })
+    video.addEventListener('play', () => { this.finished = false; this.#repeat(); state(); this.report() })
     video.addEventListener('pause', () => { state(); this.report(); this.keepPlace() })
     video.addEventListener('timeupdate', () => { this.#repeat(); this.emit('time') })
     source.addEventListener('seeking', () => { this.waiting = true; state() })
@@ -108,6 +110,8 @@ export class Deck extends EventTarget {
       this.emit('colours')
     })
     setInterval(() => { if (this.playing) this.keepPlace() }, 10000)
+    setInterval(() => { if (this.playing) this.#sync() }, 2000)
+    this.sound.addEventListener('outputs', () => this.emit('outputs'))
     addEventListener('pagehide', () => this.keepPlace())
   }
 
@@ -118,6 +122,7 @@ export class Deck extends EventTarget {
     this.list.loop = this.prefs.loop
     this.list.setShuffle(this.prefs.shuffle)
     this.sound.set(this.prefs.sound)
+    if (this.prefs.output) this.sound.setOutput(this.prefs.output).catch(() => {})
     this.picture.set(this.prefs.picture)
     this.subtitles.set({ ...this.prefs.subtitles, delay: 0 })
     if (!VISUALS.some(({ id }) => id === this.prefs.visual)) this.prefs.visual = this.prefs.visual && VISUALS[0].id
@@ -128,6 +133,7 @@ export class Deck extends EventTarget {
     this.prefs[name] = value
     if (name === 'colours' || name === 'glow') this.#colour()
     if (name === 'visual') this.#visual()
+    if (name === 'inTime') this.#sync()
     this.save()
   }
 
@@ -173,12 +179,13 @@ export class Deck extends EventTarget {
     const { item } = this
     const resume = this.prefs.resume && at === undefined && item.resume > 0 ? item.resume : 0
     Object.assign(this, { a: null, b: null, recordFrom: null, target: null, audioDelay: 0, waiting: true, finished: false })
-    this.audio = (item.audios.find(track => track.default) ?? item.audios[0])?.index ?? null
+    const first = firstTracks(item, { sound: this.prefs.soundLanguage, words: this.prefs.wordLanguage })
+    this.audio = first.audio
     this.film = item.videos[0]?.index ?? null
-    this.words = this.#firstWords(item)
+    this.words = first.words
     this.picture.set(FRAMING)
     this.subtitles.set({ delay: 0 })
-    this.source.setAudioDelay(0)
+    this.#sync()
     this.emit('item')
     this.emit('state')
     this.sound.resume()
@@ -203,12 +210,6 @@ export class Deck extends EventTarget {
     this.report()
   }
 
-  #firstWords (item) {
-    if (item.subFiles?.length) return { file: item.subFiles[0].n }
-    const track = item.subs.find(sub => sub.default || sub.forced)
-    return track ? { track: track.index } : null
-  }
-
   #colour () {
     this.tint.set({ tint: this.prefs.colours, glow: this.prefs.glow })
     if (!this.item) this.tint.stop()
@@ -224,6 +225,10 @@ export class Deck extends EventTarget {
   }
 
   #ended () {
+    if (this.b !== null) {
+      this.go(this.a)
+      return this.play()
+    }
     this.finished = true
     this.target = null
     this.keepPlace()
@@ -295,10 +300,13 @@ export class Deck extends EventTarget {
     this.say(`${clock(this.at, this.duration)} of ${clock(this.duration)}`, seconds < 0 ? 'back' : 'forward', this.at / this.duration)
   }
 
+  /** 'timeupdate' only comes four times a second, so the last stretch is timed. */
   #repeat () {
+    clearTimeout(this.repeating)
     if (this.b === null || this.target !== null) return
-    const { at } = this
-    if (at >= this.b - 0.04) this.go(this.a)
+    const left = (this.b - this.at) / this.rate
+    if (left < 0.005) this.go(this.a)
+    else if (left < 0.6 && this.playing) this.repeating = setTimeout(() => this.#repeat(), left * 1000)
   }
 
   async frame (step) {
@@ -356,6 +364,7 @@ export class Deck extends EventTarget {
       ;[this.a, this.b] = ends
       this.say(`Repeating ${clock(this.a, this.duration)} to ${clock(this.b, this.duration)}`, 'loop')
     }
+    this.#repeat()
     this.emit('marks')
   }
 
@@ -392,10 +401,26 @@ export class Deck extends EventTarget {
     this.say(choice ? this.wordChoices.find(option => this.isChosen(option.choice))?.name ?? 'Subtitles on' : 'Subtitles off', 'subtitles')
   }
 
-  setOutput (id) {
-    this.output = id
-    return Promise.resolve(this.sound.setOutput(id)).catch(err => this.problem(err))
+  /** Kept by name, because ids are new each time the app starts. */
+  async setOutput (id) {
+    try {
+      await this.sound.setOutput(id)
+      this.setPref('output', this.sound.wanted.id ? this.sound.wanted.name : '')
+    } catch (err) {
+      this.problem(err)
+    }
   }
+
+  /** Wireless headphones are late by up to a third of a second, which nothing
+   *  else makes up for. Smaller waits aren't noticed and stay as they are, so
+   *  the sound isn't started again for them. */
+  #late () {
+    const late = this.prefs.inTime && this.item && !this.music ? this.sound.latency * this.rate : 0
+    if (Math.abs(late - this.ahead) > 0.04) this.ahead = late < 0.08 ? 0 : Math.min(1, Math.round(late * 100) / 100)
+    return this.ahead
+  }
+
+  #sync () { this.source.setAudioDelay(round(this.audioDelay - this.#late())) }
 
   /** Some picture subtitles can only be drawn into the film by FFmpeg. */
   get burnt () { return this.item?.subs.find(sub => sub.index === this.words?.track && sub.kind === 'burn') ?? null }
@@ -419,7 +444,7 @@ export class Deck extends EventTarget {
 
   setAudioDelay (seconds, quiet = false) {
     this.audioDelay = round(clamp(seconds, -10, 10))
-    this.source.setAudioDelay(this.audioDelay)
+    this.#sync()
     this.emit('settings')
     if (!quiet) this.say(`Sound delay ${delay(this.audioDelay)}`, 'sound')
   }
@@ -465,9 +490,19 @@ export class Deck extends EventTarget {
     ask('setSize', Math.round(size[0] * by), Math.round(size[1] * by)).catch(err => this.problem(err))
   }
 
+  /** The Mac takes most of a second to get there and only then says so. A second
+   *  press in that time means the way back, not the same again. */
+  #toggleFull () {
+    clearTimeout(this.turning)
+    this.toFull = !(this.toFull ?? this.fullscreen)
+    this.turning = setTimeout(() => { this.toFull = null }, 1500)
+    return ask('fullscreen', this.toFull)
+  }
+
   async smallWindow () {
     const [width, height] = this.small ?? (this.small = [innerWidth, innerHeight], this.filmSize ? [480, Math.max(270, Math.round(480 * this.filmSize[1] / this.filmSize[0]))] : [480, 320])
     const leaving = width === this.small[0] && height === this.small[1] && innerWidth !== width
+    if (!leaving) this.emit('panel', null)
     if (this.fullscreen) await ask('fullscreen', false)
     await ask('onTop', !leaving)
     await ask('setSize', width, height)
@@ -581,6 +616,12 @@ export class Deck extends EventTarget {
       if (tracks.length < 2) return this.say(tracks.length ? 'There is only one sound track' : 'No sound in this file', 'sound')
       this.setAudio(after(tracks.map(track => track.index), this.audio))
     },
+    nextOutput: async () => {
+      const outputs = await this.sound.outputs()
+      const to = after(outputs, outputs.find(({ id }) => id === this.sound.output.id))
+      await this.setOutput(to.id)
+      this.say(outputs.length > 1 ? to.name : 'No other speakers', 'sound')
+    },
     subtitleTrack: () => {
       const choices = this.wordChoices
       if (!choices.length) return this.say('No subtitles in this file', 'subtitles')
@@ -596,9 +637,14 @@ export class Deck extends EventTarget {
     subtitleSmaller: () => this.#size(-0.1),
     nextLine: () => this.#line(1),
     previousLine: () => this.#line(-1),
+    lineNow: () => this.#lineNow(),
     addSubtitles: () => this.item ? ask('chooseSubs', this.item.id) : this.say('Open a film first', 'subtitles'),
-    fullscreen: () => ask('fullscreen', !this.fullscreen),
-    onTop: () => ask('onTop', !this.onTop),
+    fullscreen: () => this.#toggleFull(),
+    onTop: async () => {
+      const on = !this.onTop
+      await ask('onTop', on)
+      this.say(on ? 'Stays on top' : 'No longer on top', 'pin')
+    },
     miniWindow: () => this.smallWindow(),
     halfSize: () => this.resize(0.5),
     normalSize: () => this.resize(1),
@@ -653,6 +699,14 @@ export class Deck extends EventTarget {
       this.setPref('closeAtEnd', !this.prefs.closeAtEnd)
       this.say(this.prefs.closeAtEnd ? 'The window closes at the end' : 'The window stays open at the end', 'clock')
     }
+  }
+
+  /** Moves all subtitles so that the next line, or the one just missed, starts now. */
+  #lineNow () {
+    const [next, last] = [1, -1].map(step => this.subtitles.next(step)).map(at => at ?? Infinity)
+    const near = Math.abs(next - this.at) < Math.abs(last - this.at) ? next : last
+    if (!Number.isFinite(near)) return this.say('No subtitles to line up', 'subtitles')
+    this.setSubtitleDelay(this.subtitles.settings.delay + this.at - near)
   }
 
   async #line (step) {

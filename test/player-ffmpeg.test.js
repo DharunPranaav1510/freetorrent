@@ -5,7 +5,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { decodeText, describe, fontsIn, isMedia, mimeOf, readList, subLanguage, writeList } from '../src/player/describe.js'
-import { attachment, audioArgs, clipArgs, cover, findTools, keyBefore, probe, run, runningCount, SHIFT, stopAll, stream, subsArgs, subsFromText, supArgs, thumbArgs, videoArgs, videoStream } from '../src/player/ffmpeg.js'
+import { attachment, audioArgs, clipArgs, cover, findTools, keyBefore, probe, run, runningCount, SHIFT, stopAll, stopStreams, stream, subsArgs, subsFromText, supArgs, thumbArgs, videoArgs, videoStream } from '../src/player/ffmpeg.js'
 
 let dir
 const at = name => path.join(dir, name)
@@ -91,6 +91,18 @@ test('music with a cover is music, and its cover comes out as it was', async () 
   assert.deepEqual(await cover(at('song.flac'), 1), await fs.readFile(at('front.png')))
 })
 
+test('a list of other files that calls itself a film is refused', async () => {
+  await fs.writeFile(at('list.mkv'), 'ffconcat version 1.0\nfile film.mkv\n')
+  const { info, item } = await look('list.mkv')
+  assert.equal(info.format.format_name, 'concat')
+  assert.equal(item, null)
+})
+
+test('a file can’t flood the window with chapters', async () => {
+  const { info } = await look('film.mkv')
+  assert.equal(describe({ ...info, chapters: Array(50_000).fill(info.chapters[0]) }, 'a.mkv').chapters.length, 1000)
+})
+
 test('text and pictures are not films', async () => {
   assert.equal(describe(await probe(at('words.srt')), at('words.srt')), null)
   assert.equal(describe(await probe(at('front.png')), at('front.png')), null)
@@ -128,6 +140,20 @@ test('sound starts exactly where it was asked to, without gaps, also with anothe
       for (const beep of beeps) near(beep - late, Math.round(beep), room)
     }
   }
+})
+
+test('HDR without a word about its colours can still be re-encoded', async () => {
+  const { item } = await look('film.mkv')
+  for (const hlg of [false, true]) {
+    await fs.writeFile(at('out.mp4'), await run('ffmpeg', videoArgs(at('film.mkv'), { ...item.videos[0], hdr: hlg ? 'HLG' : 'HDR10', hlg }, { at: 23, copy: false, chip: false })))
+    assert.match(String(await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=color_space,color_transfer', '-of', 'csv=p=0', at('out.mp4')])), /bt709,bt709/)
+  }
+})
+
+test('colours that only Dolby Vision understands are noticed', async () => {
+  const { info } = await look('film.mkv')
+  const dolby = id => describe({ ...info, streams: info.streams.map(stream => ({ ...stream, side_data_list: [{ side_data_type: 'DOVI configuration record', dv_bl_signal_compatibility_id: id }] })) }, 'a.mkv').videos[0]
+  assert.deepEqual([dolby(0).dolbyOnly, dolby(1).dolbyOnly, dolby(1).hdr], [true, false, 'Dolby Vision'])
 })
 
 test('24-bit sound arrives unchanged', async () => {
@@ -212,6 +238,7 @@ test('small pictures come from anywhere in a film', async () => {
 
 test('a part can be kept without changing it', async () => {
   const { item } = await look('film.mkv')
+  await fs.writeFile(at('part.mkv'), '') // Its name is taken first.
   await run('ffmpeg', clipArgs(at('film.mkv'), item, { from: 10, to: 15, out: at('part.mkv') }))
   const part = (await look('part.mkv')).item
   near(part.duration, 5, 0.3)
@@ -231,6 +258,11 @@ test('FFmpeg stops when it is no longer needed', async () => {
   const all = stops.map(({ signal }) => videoStream(at('film.mkv'), item.videos[0], slow, signal).then(({ body }) => body.getReader().read(), () => {}))
   for (const stop of stops) setTimeout(() => stop.abort(), Math.random() * 200)
   await Promise.allSettled(all)
+  assert.equal(await gone(), 0)
+  await stream(videoArgs(at('film.mkv'), item.videos[0], slow))
+  const kept = run('ffmpeg', ['-v', 'error', '-re', '-i', at('film.mkv'), '-t', '1', '-c', 'copy', '-f', 'null', '-'])
+  stopStreams()
+  await kept
   assert.equal(await gone(), 0)
   await stream(videoArgs(at('film.mkv'), item.videos[0], slow))
   stopAll()

@@ -46,7 +46,9 @@ function lifted (el) {
  *  own shape, for subtitles that were placed on the film: exactly over it when
  *  that fits in the window, and otherwise inside the part that is seen. */
 function measure (video, stage) {
-  const { left, top, width, height } = stage.getBoundingClientRect()
+  const { left, top, width: drawn } = stage.getBoundingClientRect()
+  const { clientWidth: width, clientHeight: height } = stage
+  const grown = drawn / width || 1 // Other than 1 while the stage glides beside the panel.
   const all = { x: 0, y: 0, width, height }
   if (!video.videoWidth || !width || !height) return { width, height, seen: all, fit: all }
   const css = getComputedStyle(video)
@@ -55,8 +57,8 @@ function measure (video, stage) {
   let [w, h] = [video.offsetWidth, video.offsetHeight]
   if (css.objectFit === 'contain') [w, h] = [Math.min(w, h * natural), Math.min(h, w / natural)]
   const turn = new DOMMatrix(css.transform)
-  let middleX = outer.left + outer.width / 2 - left
-  let middleY = outer.top + outer.height / 2 - top
+  let middleX = (outer.left + outer.width / 2 - left) / grown
+  let middleY = (outer.top + outer.height / 2 - top) / grown
   if (css.webkitBoxReflect !== 'none') { // The mirror effect: the other half is a reflection.
     middleX += turn.a * w / 2
     middleY += turn.b * w / 2
@@ -495,7 +497,7 @@ export class Subtitles {
   constructor (video, stage) {
     this.#video = video
     this.#stage = stage
-    this.#layer = box(stage, { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', userSelect: 'none' })
+    this.#layer = box(stage, { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', userSelect: 'none', visibility: 'visible' }) // Songs hide the stage, but can have lyrics.
     video.after(this.#layer) // Over the picture, under everything the shell puts after it.
     this.#watch = new ResizeObserver(this.resize)
     this.#moves = new MutationObserver(this.resize)

@@ -68,6 +68,7 @@ class Feed {
     this.total = 0
     this.first = null // Where what it holds now begins. Null until there is something new.
     this.swapped = false
+    this.gone = false // The file isn't there any more.
     this.fromStart = false
     this.encoder = null
   }
@@ -105,6 +106,7 @@ class Feed {
       const answer = await asked
       if (stale()) return
       this.encoder = answer.headers.get('X-Encoder')
+      this.gone = answer.status === 404
       if (answer.ok) {
         const reader = answer.body.getReader()
         let head = new Uint8Array(0)
@@ -539,6 +541,7 @@ export class Source extends EventTarget {
       this.#ready(true)
       this.#ready = null
       this.#emit('ready')
+      if (this.#track?.dolbyOnly) this.#emit('problem', { message: 'This film’s colours are made for Dolby Vision only, so they look wrong here.', fatal: false })
     }
   }
 
@@ -633,6 +636,7 @@ export class Source extends EventTarget {
 
   /** Streams that ended without giving anything. */
   #missing (empty) {
+    if (empty.some(feed => feed.gone)) return this.#giveUp('This file isn’t there any more. It may have been moved or deleted, or its disk was taken out.')
     const all = empty.length === Object.keys(this.#feeds).length
     if (empty.every(({ kind }) => this.#worked.has(kind))) {
       if (all) return this.#pastEnd()
@@ -679,8 +683,9 @@ export class Source extends EventTarget {
     this.#reopen(this.#playing)
   }
 
-  #giveUp () {
-    this.#emit('problem', { message: 'This file can’t be played. It may be damaged, or of a kind Undertow doesn’t know.', fatal: true })
+  #giveUp (message = 'This file can’t be played. It may be damaged, or of a kind Undertow doesn’t know.') {
+    this.#emit('problem', { message, fatal: true })
+    this.#video.pause()
     this.#forget()
     this.#item = null
   }

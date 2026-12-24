@@ -22,7 +22,7 @@ const ease = (dt, seconds) => 1 - Math.exp(-dt / seconds)
 /** Any CSS colour as [red, green, blue]. */
 const dot = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })
 function rgb (colour) {
-  dot.fillStyle = '#ff6b00'
+  dot.fillStyle = '#ff7a1a'
   dot.fillStyle = colour
   dot.fillRect(0, 0, 1, 1)
   return [...dot.getImageData(0, 0, 1, 1).data.slice(0, 3)]
@@ -130,15 +130,13 @@ function columns ({ pen, width, height, ear, paint }) {
     for (let i = 0; i < count; i++) draw(left + i * step, i)
     pen.fill()
   }
-  pen.fillStyle = 'rgba(255, 255, 255, 0.06)'
-  each(x => pen.roundRect(x, 0, bar, height, bar / 2))
   pen.fillStyle = fill
   each((x, i) => {
     const tall = Math.max(bar, ear.bands[i] * height)
     pen.roundRect(x, height - tall, bar, tall, bar / 2)
   })
   // The highest point stays for a moment before it falls.
-  pen.fillStyle = paint(1, 0.6)
+  pen.fillStyle = paint(1, 0.4)
   each((x, i) => {
     const y = height - Math.max(bar, ear.peaks[i] * height)
     if (ear.peaks[i] - ear.bands[i] > (bar + 3) / height) pen.roundRect(x, y, bar, Math.min(3, bar), Math.min(1.5, bar / 2))
@@ -171,7 +169,7 @@ function wave ({ pen, width, height, ear, paint, dt, calm, state, time }) {
     }
   }
   const loudest = shape.reduce((most, v) => Math.max(most, Math.abs(v)), 0)
-  state.gain += (clamp(1.5 / Math.max(loudest, 0.05), 1, 12) - state.gain) * ease(dt, loudest * state.gain > 1.6 ? 0.05 : 0.8)
+  state.gain += (clamp(2.4 / Math.max(loudest, 0.05), 1, 16) - state.gain) * ease(dt, loudest * state.gain > 1.6 ? 0.05 : 0.8)
   const span = shape.length / 2
   const near = Math.ceil(span / points * 1.5) // Each point is an average, so hiss doesn't make the line ragged.
   const follow = ease(dt, 0.02)
@@ -236,9 +234,9 @@ function wave ({ pen, width, height, ear, paint, dt, calm, state, time }) {
 
 /** Rays around a circle that stays clear, for a record cover to sit in. */
 const RAYS = 72 // On each side. Both sides are the same, with the bass at the bottom.
-function halo ({ pen, width, height, ear, paint, dt, calm, state, radius }) {
+function halo ({ pen, width, height, ear, paint, dt, calm, state }) {
   const small = Math.min(width, height)
-  const inner = radius ?? small * 0.27
+  const inner = small * 0.28 // The stylesheet lays the cover in here.
   const room = Math.max(8, small / 2 - inner - 6)
   state.turn = (state.turn ?? 0) + (calm ? 0 : dt * 0.05)
   state.push = (state.push ?? 0) + (ear.bass - (state.push ?? 0)) * ease(dt, calm ? 1 : 0.07)
@@ -473,10 +471,9 @@ export class Visuals {
     this.pen = canvas.getContext('2d')
     this.ear = new Ear(analyser)
     this.id = null
-    this.radius = null // Of the clear middle of the halo, in pixels. Null picks one that fits.
     this.on = false
     this.state = {}
-    this.colours = this.wanted = [rgb('#ff6b00'), rgb('#ffa64d')]
+    this.colours = this.wanted = [rgb('#ff7a1a'), rgb('#ffb057')]
     this.still = matchMedia('(prefers-reduced-motion: reduce)')
     this.sized = new ResizeObserver(([{ contentRect }]) => this.resize(contentRect))
     this.sized.observe(canvas)
@@ -518,7 +515,12 @@ export class Visuals {
     this.height = height
     this.canvas.width = Math.round(width * scale)
     this.canvas.height = Math.round(height * scale)
-    this.wake()
+    // A canvas is empty after it changes size, so it is filled again in the same
+    // picture. Otherwise it would flicker while the panel slides.
+    cancelAnimationFrame(this.next)
+    this.last = null
+    this.idle = 0
+    this.frame(performance.now())
   }
 
   clear () { this.pen.clearRect(0, 0, this.canvas.width, this.canvas.height) }
@@ -534,16 +536,16 @@ export class Visuals {
   frame (now) {
     this.next = null
     if (!this.on || !this.id || !this.width || !this.height) return
-    this.next = requestAnimationFrame(now => this.frame(now))
     // The window can move to a sharper screen without changing its size.
-    if (devicePixelRatio !== this.scale) this.resize(this)
+    if (devicePixelRatio !== this.scale) return this.resize(this)
+    this.next = requestAnimationFrame(now => this.frame(now))
     const calm = this.still.matches
     // Ten pictures a second are plenty for something that hardly moves.
     if (calm && this.last && now - this.last < 95) return
     const dt = clamp((now - (this.last ?? now - 16)) / 1000, 0.001, 0.1)
     this.last = now
 
-    const { ear, width, height, id, state, radius, paint, pen } = this
+    const { ear, width, height, id, state, paint, pen } = this
     ear.listen(dt, id === 'halo' ? RAYS : columnSizes(width).count, calm)
     const near = ease(dt, 0.5)
     this.colours = this.colours.map((colour, i) => colour.map((part, n) => part + (this.wanted[i][n] - part) * near))
@@ -553,7 +555,7 @@ export class Visuals {
 
     pen.setTransform(this.canvas.width / width, 0, 0, this.canvas.height / height, 0, 0)
     pen.clearRect(0, 0, width, height)
-    DRAW[id]({ pen, width, height, ear, paint, dt, calm, state, radius, time: now / 4000 })
+    DRAW[id]({ pen, width, height, ear, paint, dt, calm, state, time: now / 4000 })
   }
 
   /** A colour from the first (0) to the second (1), as CSS. */

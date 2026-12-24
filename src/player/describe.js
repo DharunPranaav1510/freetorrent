@@ -9,6 +9,10 @@ const LISTS = ['m3u', 'm3u8', 'pls', 'xspf']
 const SUBTITLES = ['srt', 'ass', 'ssa', 'vtt', 'sub', 'smi', 'sami', 'txt']
 
 export const MEDIA_EXTENSIONS = [...VIDEO, ...AUDIO, ...LISTS]
+// A file made to do harm can claim to have any number of these.
+const MOST_TRACKS = 200
+const MOST_CHAPTERS = 1000
+
 export const VIDEO_EXTENSIONS = VIDEO
 export const SUBTITLE_EXTENSIONS = SUBTITLES
 
@@ -17,8 +21,9 @@ export const isMedia = name => MEDIA_EXTENSIONS.includes(extension(name)) && !pa
 export const isList = name => LISTS.includes(extension(name))
 export const isSubtitle = name => SUBTITLES.includes(extension(name)) && !path.basename(name).startsWith('._')
 
-// FFprobe calls pictures and plain text "video" too.
-const NOT_MEDIA = /^(tty|image2|\w+_pipe|gif|apng|ico|srt|ass|webvtt|ffmetadata|lrc)$/
+// FFprobe calls pictures and plain text "video" too. The last few are lists of
+// other files, which something called "Film.mkv" has no business being.
+const NOT_MEDIA = /^(tty|image2|\w+_pipe|gif|apng|ico|srt|ass|webvtt|ffmetadata|lrc|concat|dash|imf|sdp)$/
 
 const TEXT_SUBS = new Set(['subrip', 'srt', 'ass', 'ssa', 'mov_text', 'webvtt', 'text', 'microdvd', 'mpl2', 'jacosub', 'sami', 'realtext', 'subviewer', 'subviewer1', 'vplayer', 'pjs', 'stl', 'ttml', 'hdmv_text_subtitle', 'dvb_teletext'])
 const PICTURE_SUBS = new Set(['dvd_subtitle', 'dvb_subtitle', 'xsub'])
@@ -103,6 +108,8 @@ function videoOf (stream, container, duration) {
     aspect: rotation % 180 ? 1 / shape : shape,
     rotation,
     hdr: hdrOf(stream),
+    hlg: stream.color_transfer === 'arib-std-b67',
+    dolbyOnly: Boolean(stream.side_data_list?.some(data => /DOVI/.test(data.side_data_type) && data.dv_bl_signal_compatibility_id === 0)), // Has no ordinary colours in it.
     interlaced: ['tt', 'bb', 'tb', 'bt'].includes(stream.field_order),
     bits: depth(stream),
     bitrate: rateOf(stream, duration),
@@ -141,8 +148,8 @@ export function describe (info, file) {
   if (container.split(',').some(name => NOT_MEDIA.test(name))) return null
   const duration = Math.max(0, number(format.duration) || Math.max(0, ...streams.map(stream => number(stream.duration))))
   const cover = streams.find(stream => stream.codec_type === 'video' && stream.disposition?.attached_pic)
-  const videos = streams.filter(stream => stream.codec_type === 'video' && stream !== cover && !stream.disposition?.attached_pic && !stream.disposition?.still_image && stream.width > 0 && stream.height > 0 && stream.codec_name)
-  const audios = streams.filter(stream => stream.codec_type === 'audio' && stream.codec_name && number(stream.channels) > 0)
+  const videos = streams.filter(stream => stream.codec_type === 'video' && stream !== cover && !stream.disposition?.attached_pic && !stream.disposition?.still_image && stream.width > 0 && stream.height > 0 && stream.codec_name).slice(0, MOST_TRACKS)
+  const audios = streams.filter(stream => stream.codec_type === 'audio' && stream.codec_name && number(stream.channels) > 0).slice(0, MOST_TRACKS)
   if (!videos.length && !audios.length) return null
   const start = number(format.start_time)
   const tags = { ...streams.find(stream => stream.codec_type === 'audio')?.tags, ...format.tags } // Ogg keeps them on the sound itself.
@@ -158,7 +165,7 @@ export function describe (info, file) {
     container: format.format_long_name || container,
     videos: videos.map(stream => videoOf(stream, container, duration)),
     audios: audios.map(stream => audioOf(stream, duration)),
-    subs: streams.filter(stream => stream.codec_type === 'subtitle' && subKind(stream.codec_name)).map(stream => ({
+    subs: streams.filter(stream => stream.codec_type === 'subtitle' && subKind(stream.codec_name)).slice(0, MOST_TRACKS).map(stream => ({
       index: stream.index,
       codec: stream.codec_name,
       language: language(stream),
@@ -167,7 +174,7 @@ export function describe (info, file) {
       default: stream.disposition?.default === 1,
       forced: stream.disposition?.forced === 1
     })),
-    chapters: chapters.map((chapter, n) => ({
+    chapters: chapters.slice(0, MOST_CHAPTERS).map((chapter, n) => ({
       start: Math.max(0, number(chapter.start_time) - start),
       end: Math.min(duration || Infinity, Math.max(0, number(chapter.end_time) - start)),
       title: tagOf(chapter.tags, 'title') || `Chapter ${n + 1}`

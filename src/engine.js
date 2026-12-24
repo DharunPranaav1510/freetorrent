@@ -1311,15 +1311,19 @@ export class Engine extends EventEmitter {
   }
 
   /** The path to show for a torrent, or to open for one finished file. */
-  /** What to copy when a finished download goes to OneDrive. */
-  async uploadPlan (id) {
+  /** What to copy when a finished download goes to OneDrive, or to play. With
+   *  `whole` off, files that are gone are left out. */
+  async uploadPlan (id, whole = true) {
     const rec = this._get(id)
     if (!rec.finished) throw new PlainError('notReady')
     const files = []
     for (const [i, file] of rec.files.entries()) {
       if (!rec.selected[i] || file.pad || !file.own) continue
       const from = this._dest(rec, i)
-      if (!await statOrNull(from)) throw new PlainError('gone')
+      if (!await statOrNull(from)) {
+        if (whole) throw new PlainError('gone')
+        continue
+      }
       files.push({ from, to: file.path, size: file.length })
     }
     return { name: path.basename(this._shown(rec)), folder: Boolean(rec.folder), files }
