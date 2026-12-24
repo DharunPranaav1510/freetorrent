@@ -189,4 +189,66 @@ Undertow's main window is always light for now. The dark theme is there for wind
 
 The names describe the light theme, so in the dark one `--white` is charcoal and `--peach` is a deep orange-brown.
 
-Something that follows a picture or album art may tint its background only. Words, buttons and progress keep their own names, and must still be easy to read on the tint.
+Something that follows a picture or album art may take its colours, accent included, by setting the same names again. The colours are kept light enough to read, a picture without colour gives orange, and there is a switch to turn it off. The next part has the rules.
+
+## Player
+
+The player is Undertow in the dark, with the film in charge. It uses `class="dark"`, and `src/player/ui/player.css` sets again only what has to differ over a film.
+
+Three rules on top of the others:
+
+1. **The picture goes from edge to edge.** Controls float over it and leave when nobody needs them. Nothing is drawn on the film itself, no dark bands either.
+2. **One material.** All that floats is the same glass: the film behind it blurred, made half as bright, and tinted. So it reads the same on snow as at night.
+3. **One accent.** The orange family follows the picture. Never add a second accent, and never use a tint as decoration.
+
+### What takes the picture’s colours
+
+| Name | Follows | Used for |
+|---|---|---|
+| `--tint` | The strongest colour in the picture | What `--orange` is elsewhere: play, progress, what is chosen, switches |
+| `--tint-ink` | The same, lighter | What `--orange-ink` is elsewhere: small words and icons on glass |
+| `--tint-2` | The second colour | The far end of a visualiser, and a repeated part |
+| `--tint-soft` | The first, mostly see-through | Under what is chosen |
+| `--tint-deep` | The first, almost black | In the glass |
+| `--on-tint` | The first, almost black | Words on `--tint` |
+
+- Films are looked at three times a second, music once, by its cover. Colours glide in about a second, and quicker after a cut.
+- Black, white and grey pictures, a missing cover and the empty window give Undertow’s orange.
+- Warm colours lean towards orange, so skin and sand don’t turn the buttons brown. Teal and cyan become green or blue.
+- Main words stay `--ink`, second-level words `--soft`, errors `--bad`.
+- “Controls take the picture’s colours” in the panel, under Picture, switches it off. Then everything is orange.
+
+On the worst scene, a white film, words have at least 4.5 to 1 and controls 3 to 1. Check a new part on a white, a black and a busy film.
+
+### Parts of the player
+
+- **Name.** Top left, on the same glass as the Mac’s three buttons: the film, then the chapter in grey. The three buttons hide with the controls.
+- **Bar.** At the bottom, at most 800 px wide. The seek bar on top, then volume on the left, play in the middle, everything else on the right. In a narrow window the 10 second buttons and the speed go first, then the volume.
+- **Seek bar.** A thin line, with a gap between chapters. Under the pointer it opens into the piece map’s columns and swells like a wave. The small picture above it takes the place of the subtitles for a moment.
+- **Panel.** On the right, 344 px. The film gets smaller beside it, so all of it can still be seen. Under 760 px the panel lies over the film.
+- **Messages.** A pill at the top for something you just did, such as the volume. Things that were saved use the small messages at the bottom.
+- **Music.** The cover, the words, and the music drawn as Columns (the default), Drift, Wave, Meters or Halo. Columns and Drift run along the bottom of the whole window, behind the glass. In Halo the cover becomes a record. A song without a cover gets columns made from its name.
+- **Empty window.** The wave of columns, “Open files”, and recent files.
+
+### Sizes
+
+Words follow the table above: 13 px, 12 px for the second level. The numbers under the equaliser are 11 px. Only a song’s name is bigger, 20 to 46 px with the window. Buttons on glass are 32 px, play is 42 px, and nothing you can click is smaller than 26 px. The smallest window is 480 by 270 px.
+
+### Movement in the player
+
+Also on `--glide` and `--spring`. The panel has its own curve, `--swing`, with a very small overshoot. Only place, size and see-through change, so it stays smooth over a film, and everything can be turned around halfway.
+
+| What | How |
+|---|---|
+| Opening a film | Fades in and settles from 102% |
+| Controls | Leave through their own edge after 2.5 seconds, come back at once |
+| Pause and play | The two bars close into the arrow |
+| Seek bar | Swells under the pointer, and runs along by itself while loading |
+| Panel | Slides in while the film glides to its new size |
+| Next song | The next cover comes from the right and pushes the last one out to the left. Back goes the other way |
+| Playlist | Rows slide in, fold away, and glide to their new place |
+| Volume and time | The message stays and its small bar glides |
+| Snapshot | A short pale flash, and the film blinks |
+| Recording | The round mark beats slowly |
+
+A part made of glass must fade by itself. Fading what is around it takes the blur away.

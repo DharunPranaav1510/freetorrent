@@ -56,7 +56,7 @@ function bencode (value) {
 }
 
 /** A torrent made by hand, so its names can be anything. */
-function makeTorrent (name, files, { pieceLength = 16384, announce } = {}) {
+function makeTorrent (name, files, { pieceLength = 16384, announce, secret } = {}) {
   const all = Buffer.concat(Object.values(files))
   const pieces = []
   for (let at = 0; at < all.length; at += pieceLength) pieces.push(hash('sha1', all.subarray(at, at + pieceLength)))
@@ -64,7 +64,8 @@ function makeTorrent (name, files, { pieceLength = 16384, announce } = {}) {
     name,
     'piece length': pieceLength,
     pieces: Buffer.concat(pieces),
-    files: Object.entries(files).map(([file, data]) => ({ length: data.length, path: file.split('/') }))
+    files: Object.entries(files).map(([file, data]) => ({ length: data.length, path: file.split('/') })),
+    ...(secret && { private: 1 })
   }
   return { name, files, all, bytes: bencode(announce ? { announce, info } : { info }), id: hash('sha1', bencode(info)).toString('hex') }
 }
@@ -645,4 +646,13 @@ test('r24. the log leaves out names, links, folders and addresses', () => {
     [new Error('no room for /Users/me/My holiday'), 'no room for (path)'],
     [new SyntaxError('Unexpected token, "My holiday"'), 'SyntaxError']
   ]) assert.equal(describe(err), line)
+})
+
+test('r25. a private torrent is not announced on the local network', async () => {
+  const { engine } = await fresh()
+  engine.client.lsd = true
+  const id = await add(engine, makeTorrent('Private', { 'a.bin': randomBytes(50 * KB) }, { secret: true }))
+  const { discovery } = await until(() => engine.records.find(r => r.id === id).rt.run?.torrent?.discovery && engine.records.find(r => r.id === id).rt.run.torrent, 'the search for people')
+  assert.equal(discovery.lsd, null)
+  assert.equal(engine.client.lsd, true, 'others still are')
 })

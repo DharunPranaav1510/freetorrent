@@ -13,6 +13,7 @@ import WebTorrent from 'webtorrent'
 import parseTorrent from 'parse-torrent'
 import FSChunkStore from 'fs-chunk-store'
 import { DownloadLog, reviveTrace } from './download-log.js'
+import { isMedia } from './player/describe.js'
 
 const CELLS = 96
 const SAVE_EVERY = 30_000
@@ -536,7 +537,8 @@ function measure (rec, torrent) {
     }
     map += !count ? 'x' : whole ? '9' : sum === 0 ? '0' : Math.min(8, Math.max(1, Math.floor(sum / count * 9)))
   }
-  return { size: wantedSize(rec), have, files, map }
+  const plays = rec.files.some((file, i) => rec.selected[i] && !file.pad && isMedia(file.path))
+  return { size: wantedSize(rec), have, files, map, plays }
 }
 
 // ---------------------------------------------------------------------------
@@ -1204,6 +1206,7 @@ export class Engine extends EventEmitter {
         deselect: true,
         bitfield: bits || undefined
       })
+      keepPrivate(torrent)
       run.torrent = torrent
       run.closed = closed.promise
       run.stamp = bits && makeStamp(stats)
@@ -1521,15 +1524,19 @@ export class Engine extends EventEmitter {
     return rec.files ? this._dest(rec, 0) : rec.dir
   }
 
-  /** What to copy when a finished download goes to OneDrive. */
-  async uploadPlan (id) {
+  /** What to copy when a finished download goes to OneDrive, or to play. With
+   *  `whole` off, files that are gone are left out. */
+  async uploadPlan (id, whole = true) {
     const rec = this._get(id)
     if (!rec.finished) throw new PlainError('notReady')
     const files = []
     for (const [i, file] of rec.files.entries()) {
       if (!rec.selected[i] || file.pad || !file.own) continue
       const from = this._dest(rec, i)
-      if (!await statOrNull(from)) throw new PlainError('gone')
+      if (!await statOrNull(from)) {
+        if (whole) throw new PlainError('gone')
+        continue
+      }
       files.push({ from, to: file.path, size: file.length })
     }
     return { name: path.basename(this._shown(rec)), folder: Boolean(rec.folder), files }
@@ -1584,13 +1591,14 @@ export class Engine extends EventEmitter {
       const status = this.status(rec)
       const torrent = rec.rt.run?.torrent
       const live = torrent && !torrent.destroyed
-      const { size, have, map } = this._measured(rec)
+      const { size, have, map, plays } = this._measured(rec)
       const row = {
         id: rec.id,
         name: rec.name,
         status,
         error: rec.error ? TEXT[rec.error] : null,
         finished: rec.finished,
+        plays: rec.finished && plays === true, // There is a film or a song in it.
         cloud: rec.cloud,
         size,
         have,
@@ -1623,6 +1631,7 @@ export class Engine extends EventEmitter {
           size: f.length,
           have: measured.files[index],
           selected: rec.selected[index],
+          plays: isMedia(f.path),
           done: f.own && fileComplete(rec, f, bits) && (f.length > 0 || rec.finished)
         }])
       }
@@ -1701,6 +1710,22 @@ function adoptPlan (rec, { parsed, plan }) {
   rec.selected = plan.files.map(f => !f.pad)
   rec.pieceLength = parsed.pieceLength
   rec.pieceCount = parsed.pieces.length
+}
+
+/** WebTorrent hides private torrents from the DHT, but would still announce
+ *  them to everyone on the same network. */
+function keepPrivate (torrent) {
+  const start = torrent._startDiscovery
+  torrent._startDiscovery = function () {
+    const { client } = this
+    const { lsd } = client
+    if (this.private) client.lsd = false
+    try {
+      start.call(this)
+    } finally {
+      client.lsd = lsd
+    }
+  }
 }
 
 function chosenFiles (files, selected) {

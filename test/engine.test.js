@@ -622,7 +622,9 @@ test('16c. nothing is sent during a download either, away from home', async () =
   const before = row(one.engine, id).have
   await sleep(3000)
   assert.equal(one.engine.records[0].uploaded, 0)
-  assert.ok(row(one.engine, id).have > before, 'the download itself carries on')
+  // Being let in by a sender can take WebTorrent up to ten seconds.
+  await until(() => row(one.engine, id).have > before, 'the download itself to carry on', 15000)
+  assert.equal(one.engine.records[0].uploaded, 0)
   await one.engine.setPlace(HOME)
   await until(() => one.engine.records[0].uploaded > 0, 'sending at home', 5000)
   await one.engine.setPlace({ ...HOME, network: 'cafe' })
@@ -691,6 +693,7 @@ test('16e. only a finished download can go to OneDrive, with only its chosen fil
   assert.equal(row(again, id).cloud, true)
   await fs.rm(path.join(dir, 'Cloud', 'a.bin'))
   await assert.rejects(again.uploadPlan(id), { code: 'gone' })
+  assert.deepEqual((await again.uploadPlan(id, false)).files.map(({ to }) => to), ['sub/b.txt'], 'the rest can still be played')
 })
 
 test('17. removing lists only its own files', async () => {

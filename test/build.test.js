@@ -59,12 +59,12 @@ test('a wrong Info.plist is noticed', () => {
     LSMinimumSystemVersion: '13.0',
     LSFileQuarantineEnabled: true,
     CFBundleURLTypes: [{ CFBundleURLSchemes: ['magnet'] }],
-    CFBundleDocumentTypes: [{ LSItemContentTypes: ['org.bittorrent.torrent'] }],
+    CFBundleDocumentTypes: [{ LSItemContentTypes: ['org.bittorrent.torrent'] }, { LSItemContentTypes: ['public.movie'] }],
     ElectronAsarIntegrity: { 'Resources/app.asar': { algorithm: 'SHA256', hash: 'a'.repeat(64) } }
   }
   assert.deepEqual(plistProblems(info, want), [])
   assert.deepEqual(plistProblems({ ...info, CFBundleVersion: '39' }, want), ['CFBundleVersion is 39, not 40'])
-  assert.equal(plistProblems({}, want).length, 10)
+  assert.equal(plistProblems({}, want).length, 11)
   assert.match(plistProblems({ ...info, CFBundleShortVersionString: '1.2' }, { ...want, version: '1.2' }).join(), /three numbers/)
 })
 

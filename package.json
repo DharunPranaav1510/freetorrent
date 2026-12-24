@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "fs-chunk-store": "5.0.1",
+    "jassub": "2.5.39",
     "parse-torrent": "11.0.24",
     "utp-native": "file:stubs/utp-native",
     "webrtc-polyfill": "file:stubs/webrtc-polyfill",

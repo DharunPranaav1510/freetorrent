@@ -61,6 +61,7 @@ export function plistProblems (info, { version, build, notice }) {
   if (!/^\d+(\.\d+){0,2}$/.test(build)) wrong.push(`build number ${build} must be numbers and dots`)
   if (!info.CFBundleURLTypes?.some(type => type.CFBundleURLSchemes?.includes('magnet'))) wrong.push('magnet links are not in it')
   if (!info.CFBundleDocumentTypes?.some(type => type.LSItemContentTypes?.includes('org.bittorrent.torrent'))) wrong.push('torrent files are not in it')
+  if (!info.CFBundleDocumentTypes?.some(type => type.LSItemContentTypes?.includes('public.movie'))) wrong.push('films are not in it')
   if (!/^[0-9a-f]{64}$/.test(info.ElectronAsarIntegrity?.['Resources/app.asar']?.hash)) wrong.push('the check on app.asar is not in it')
   return wrong
 }
@@ -77,23 +78,26 @@ async function checkDigest (bundle) {
 // ffmpeg, for the media player
 
 const TOOLS = ['ffmpeg', 'ffprobe']
+const MEDIA = [
+  ['org.matroska.mkv', 'Matroska film', 'public.movie', 'mkv'],
+  ['org.webmproject.webm', 'WebM film', 'public.movie', 'webm'],
+  ['org.xiph.flac', 'FLAC audio', 'public.audio', 'flac']
+]
 
 async function videoTools (root, target) {
   const script = path.join(root, 'scripts', 'get-ffmpeg.js')
-  if (!existsSync(script)) return null
+  if (!existsSync(script) || target !== 'darwin-arm64') return null
   const dir = path.join(root, 'vendor', 'ffmpeg', target)
   const files = async () => {
     const names = await fs.readdir(dir).catch(() => [])
     const licences = names.filter(name => /licen[cs]e|copying|\.txt$/i.test(name))
     return TOOLS.every(tool => names.includes(tool)) && licences.length ? [...TOOLS, ...licences] : null
   }
-  if (!await files()) {
-    console.log('Getting the video tools…')
-    try {
-      execFileSync(process.execPath, [script], { cwd: root, stdio: 'inherit' })
-    } catch {
-      throw new Stop('The video tools (ffmpeg) couldn’t be downloaded. Check your internet connection and try again.')
-    }
+  // It checks the version itself, and does nothing when that is right.
+  try {
+    execFileSync(process.execPath, [script], { cwd: root, stdio: 'inherit' })
+  } catch {
+    throw new Stop('The video tools (ffmpeg) couldn’t be downloaded. Check your internet connection and try again.')
   }
   const names = await files()
   if (!names) throw new Stop(`ffmpeg, ffprobe or their licence is still missing from ${path.relative(root, dir)}. Delete that folder and try again.`)
@@ -141,8 +145,18 @@ export async function pack (root, { platform = 'darwin', arch = 'arm64', out = p
         // "Alternate" means Undertow is offered, but doesn't take over from another app.
         LSHandlerRank: 'Alternate',
         LSItemContentTypes: ['org.bittorrent.torrent']
+      }, {
+        CFBundleTypeName: 'Film or music',
+        CFBundleTypeRole: 'Viewer',
+        LSHandlerRank: 'Alternate',
+        LSItemContentTypes: ['public.movie', 'public.audio', ...MEDIA.map(([id]) => id)]
       }],
-      UTImportedTypeDeclarations: [{
+      UTImportedTypeDeclarations: [...MEDIA.map(([id, name, kind, extension]) => ({
+        UTTypeIdentifier: id,
+        UTTypeDescription: name,
+        UTTypeConformsTo: [kind],
+        UTTypeTagSpecification: { 'public.filename-extension': [extension] }
+      })), {
         UTTypeIdentifier: 'org.bittorrent.torrent',
         UTTypeDescription: 'Torrent file',
         UTTypeConformsTo: ['public.data'],

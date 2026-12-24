@@ -9,6 +9,7 @@ const LINE = '='.repeat(78)
 
 /** Used for the few packages that name a licence but forget to include its words. */
 const TEXTS = {
+  'Apache-2.0': (await fs.readFile(path.join(import.meta.dirname, 'licences', 'Apache-2.0.txt'), 'utf8')).trim(),
   MIT: `Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
