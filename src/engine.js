@@ -18,7 +18,9 @@ const CELLS = 96
 const SAVE_EVERY = 30_000
 const MEASURE_EVERY = 200
 const PEERS_EACH = 100 // Connections for each torrent. WebTorrent's own default is 55.
-const CACHE_BYTES = 32 * 1024 * 1024
+const PEERS_ALL = 1000 // A Mac lets one app have only so many connections and files open.
+const OPEN_FILES = 128
+const BUSY_FILES = 16 // Read or written at the same moment. This also limits memory.
 const NAME_BYTES = 240
 
 export const TEXT = {
@@ -36,6 +38,8 @@ export const TEXT = {
   expired: 'That torrent is no longer open. Add it again.',
   notInList: 'That torrent isn’t in your list any more.',
   notReady: 'That file isn’t ready yet.',
+  disk: 'The disk isn’t answering. Check that it’s connected and working, then try again.',
+  long: 'The file names in this torrent are too long for that folder. Remove it, then add it again in a folder with a shorter path, such as Downloads.',
   other: 'Something went wrong with this download. Try again.'
 }
 
@@ -56,8 +60,30 @@ export function plainCode (err) {
     case 'EACCES': case 'EPERM': return 'permission'
     case 'EROFS': return 'readOnly'
     case 'ENOENT': case 'ENXIO': case 'ENODEV': return 'folder'
+    case 'EIO': return 'disk'
+    case 'ENAMETOOLONG': return 'long'
     default: return 'other'
   }
+}
+
+/** What went wrong, for the log. Leaves out names, folders, links and addresses.
+ *  `where` adds the place in the code. */
+export function describe (err, where = false) {
+  const lines = where ? String(err?.stack ?? '').split('\n').filter(line => /^ +at /.test(line)).slice(0, 6) : []
+  return [cause(err), ...lines].join('\n')
+}
+
+function cause (err) {
+  if (err instanceof PlainError) return err.message
+  if (err?.syscall) return `${err.code} (${err.syscall})`
+  if (err instanceof SyntaxError) return err.name // Its message quotes what it was reading.
+  return String(err?.message ?? err).split('\n')[0]
+    .replace(/\b[a-z][\w+.-]*:(\/\/|\?)\S*/gi, '(link)')
+    .replace(/(['"“]).*['"”]/g, '(name)')
+    .replace(/\/.*/g, '(path)')
+    .replace(/: .*/, '') // Often what a torrent or a tracker said.
+    .replace(/\b[0-9a-f]{40}\b/gi, '(hash)')
+    .replace(/\b\d+\.\d+\.\d+\.\d+(:\d+)?|\[?[0-9a-f]*:[0-9a-f]*:[0-9a-f:]+\]?(:\d+)?/gi, '(address)')
 }
 
 // ---------------------------------------------------------------------------
@@ -210,13 +236,24 @@ async function readLink (input) {
   if (!bare && !/^magnet:\?/i.test(text)) throw new PlainError('notMagnet')
   let parsed
   try {
-    // The link parser wants "magnet:?" and "urn:btih:" in small letters.
-    parsed = await parseTorrent(bare ? text : text.replace(/^magnet:\?/i, 'magnet:?').replace(/urn:(btih|btmh):/gi, s => s.toLowerCase()))
+    // The link parser wants "magnet:?" and "urn:btih:" in small letters. It gives
+    // up on a stray %, and one "so=0-99999999" would freeze it for minutes.
+    const parts = text.slice('magnet:?'.length).split('&').filter(part => /^(xt|dn|tr|ws|as|x\.pe)=/.test(part) && canDecode(part))
+    parsed = await parseTorrent(bare ? text : `magnet:?${parts.join('&')}`.replace(/urn:(btih|btmh):/gi, s => s.toLowerCase()))
   } catch {}
   if (!parsed || !/^[0-9a-f]{40}$/.test(parsed.infoHash)) {
     throw new PlainError(/urn:btmh:/i.test(text) && !/urn:btih:/i.test(text) ? 'v2' : 'incomplete')
   }
   return cleanSource(parsed)
+}
+
+function canDecode (text) {
+  try {
+    decodeURIComponent(text)
+    return true
+  } catch {
+    return false
+  }
 }
 
 function cleanSource (from) {
@@ -289,39 +326,134 @@ export async function removeEmptyDirs (dirs) {
   }
 }
 
+/** Opens files when they are needed, and closes those not used for longest.
+ *  Shared by all torrents, because one torrent can have more files than an app
+ *  may have open. A door is one way into one file: `open` opens it. */
+class OpenFiles {
+  constructor () {
+    this.handles = new Map() // Door to { handle, users }, longest unused first.
+    this.busy = 0
+    this.queue = []
+  }
+
+  async use (door, work) {
+    if (this.busy < BUSY_FILES) this.busy++
+    else await new Promise(resolve => this.queue.push(resolve))
+    const entry = this.handles.get(door) || { handle: door.open(), users: 0 }
+    this.handles.delete(door)
+    this.handles.set(door, entry)
+    entry.users++
+    try {
+      return await work(await entry.handle)
+    } catch (err) {
+      // It may have been on a disk that is gone, so open it again next time.
+      if (this.handles.get(door) === entry) this.handles.delete(door)
+      entry.dropped = true
+      throw err
+    } finally {
+      entry.users--
+      if (entry.dropped) await this._shut(entry)
+      for (const [old, other] of this.handles) {
+        if (this.handles.size <= OPEN_FILES) break
+        if (!other.users) await this.close(old)
+      }
+      const next = this.queue.shift()
+      if (next) next()
+      else this.busy--
+    }
+  }
+
+  async close (door) {
+    const entry = this.handles.get(door)
+    this.handles.delete(door)
+    if (entry) await this._shut(entry)
+  }
+
+  async _shut (entry) {
+    if (!entry.users) await entry.handle.then(handle => handle.close()).catch(() => {})
+  }
+}
+
+const openFiles = new OpenFiles()
+
 /** fs-chunk-store changes some file names, and can merge two files into one.
  *  This gives every file the exact path the engine chose. */
 export class PathStore extends FSChunkStore {
-  constructor (chunkLength, opts) {
+  constructor (chunkLength, { paths, files, there = [], guard = async () => {}, onClosed, ...opts }) {
     super(chunkLength, {
       ...opts,
       path: undefined,
-      files: opts.files.map((f, i) => ({ path: `file-${i}`, length: f.length, offset: f.offset }))
+      files: files.map((f, i) => ({ path: `file-${i}`, length: f.length, offset: f.offset }))
     })
+    this.onClosed = onClosed
+    this.working = new Set()
+    this.doors = []
     this.files.forEach((file, i) => {
-      file.path = opts.paths[i]
-      const open = file.open
-      let opened = false
-      file.open = cb => {
-        if (opened || this.closed || !opts.guard) return open(cb)
-        // Opening creates missing folders, so make sure the disk is there first.
-        opts.guard().then(() => open((err, handle) => {
-          if (!err) opened = true
-          cb(err, handle)
-        }), cb)
+      file.path = paths[i]
+      const reader = { open: () => fs.open(file.path, 'r') }
+      const writer = {
+        open: async () => {
+          try {
+            const handle = await fs.open(file.path, 'r+')
+            there[i] = true
+            return handle
+          } catch (err) {
+            if (err.code !== 'ENOENT') throw err
+          }
+          // Making a file also makes its folders, so be sure the disk is there.
+          await guard()
+          if (there[i]) throw new PlainError('gone')
+          await fs.mkdir(path.dirname(file.path), { recursive: true })
+          const handle = await fs.open(file.path, fs.constants.O_RDWR | fs.constants.O_CREAT)
+          there[i] = true
+          return handle
+        }
       }
+      this.doors.push(reader, writer)
+      const run = (door, work, cb) => {
+        const job = openFiles.use(door, work)
+        this.working.add(job)
+        job.then(value => cb(null, value), cb).finally(() => this.working.delete(job))
+      }
+      const ways = {
+        read: (at, size, cb) => run(reader, handle => readAll(handle, at, size), cb),
+        // A disk that was pulled out gives all kinds of errors. The guard's is clear.
+        write: (at, data, cb) => run(writer, handle => writeAll(handle, at, data), err => {
+          if (err) guard().then(() => cb(err), cb)
+          else cb(null)
+        })
+      }
+      file.open = cb => cb(null, ways)
     })
     // An empty file has no bytes to read or write, and may not exist yet.
     this.chunkMap = this.chunkMap.map(targets => targets.filter(t => t.to > t.from))
-    this.onClosed = opts.onClosed
   }
 
   close (cb = () => {}) {
-    super.close(err => {
+    if (this.closed) return queueMicrotask(() => cb(new Error('Storage is closed')))
+    this.closed = true
+    Promise.allSettled(this.working).then(async () => {
+      for (const door of this.doors) await openFiles.close(door)
       this.onClosed?.()
-      cb(err)
+      cb(null)
     })
   }
+}
+
+async function readAll (handle, at, size) {
+  const data = Buffer.allocUnsafe(size)
+  let done = 0
+  while (done < size) {
+    const { bytesRead } = await handle.read(data, done, size - done, at + done)
+    if (!bytesRead) throw new Error('The file is too short')
+    done += bytesRead
+  }
+  return data
+}
+
+async function writeAll (handle, at, data) {
+  let done = 0
+  while (done < data.length) done += (await handle.write(data, done, data.length - done, at + done)).bytesWritten
 }
 
 /** Used while only the file list is wanted. It can't write anything. */
@@ -478,8 +610,10 @@ export class Engine extends EventEmitter {
       uploadLimit: limit(this.settings.upLimit),
       ...this.clientOptions
     })
+    // Its notes for developers fail if a torrent is stopped just as its check ends.
+    client.on('add', torrent => { torrent._debug = () => {} })
     client.on('error', err => {
-      this._log(`Network problem: ${err.message}`)
+      this._log(`Network problem: ${describe(err)}`)
       if (this.client !== client || !client.destroyed || this.closing) return
       // The whole client has stopped. Stop every run, then begin again.
       this.client = null
@@ -500,9 +634,13 @@ export class Engine extends EventEmitter {
       raw = await fs.readFile(this.stateFile, 'utf8')
     } catch (err) {
       if (err.code === 'ENOENT') return
-      this._log(`Couldn’t read the saved list: ${err.message}`)
+      this._log(`Couldn’t read the saved list: ${describe(err)}`)
     }
     const aside = `${this.stateFile}.unreadable-${Date.now()}`
+    // Saving replaces the file, so a second name for it is as good as a copy, and
+    // needs no room on a full disk.
+    const keepCopy = () => fs.link(this.stateFile, aside).catch(() => fs.copyFile(this.stateFile, aside))
+      .catch(err => this._log(`Couldn’t keep a copy of the list: ${describe(err)}`))
     try {
       const state = JSON.parse(raw)
       if (!state || !Array.isArray(state.records)) throw new Error('not a list')
@@ -515,10 +653,13 @@ export class Engine extends EventEmitter {
       }
       if (this.records.length !== state.records.length) {
         this._log('Some of the saved list was damaged. A copy was kept.')
-        await fs.copyFile(this.stateFile, aside)
+        await keepCopy()
+      } else if (state.version > 1) {
+        this._log('The saved list is from a newer version. A copy was kept.')
+        await keepCopy()
       }
     } catch (err) {
-      this._log(`The saved list was damaged, so it was set aside: ${err.message}`)
+      this._log(`The saved list was damaged, so it was set aside: ${describe(err)}`)
       this.records = []
       await fs.rename(this.stateFile, aside)
     }
@@ -533,7 +674,7 @@ export class Engine extends EventEmitter {
       })
       return this.saveAgain
     }
-    this.saving = this._write().catch(err => this._log(`Couldn’t save the list: ${err.message}`)).finally(() => { this.saving = null })
+    this.saving = this._write().catch(err => this._log(`Couldn’t save the list: ${describe(err)}`)).finally(() => { this.saving = null })
     return this.saving
   }
 
@@ -555,6 +696,11 @@ export class Engine extends EventEmitter {
 
   _log (message) {
     this.emit('log', message)
+  }
+
+  /** The log says which torrent by its place in the list, never by name. */
+  _logFor (rec, err) {
+    this._log(`Download ${this.records.indexOf(rec) + 1}: ${describe(err, plainCode(err) === 'other')}`)
   }
 
   // --- Adding --------------------------------------------------------------
@@ -756,40 +902,63 @@ export class Engine extends EventEmitter {
     return rec.files.some((f, i) => rec.selected[i] ? !f.own : f.own && !fileComplete(rec, f, bits))
   }
 
+  /** After a crash halfway through moving files, what was saved can be ahead of
+   *  what was done. A file that isn't in the download folder isn't ours there. */
+  async _recount (rec) {
+    if (!rec.placed || rec.finished) return
+    const stats = await this._stats(rec)
+    rec.files.forEach((file, i) => { if (file.own && file.length && !stats[i]) file.own = false })
+  }
+
   /** Moves files so that ticked ones are in the download folder, and unticked,
    *  unfinished ones are in the parts folder. Finished files stay put. */
   async _settle (rec, bits) {
     if (!this._unsettled(rec, bits)) return
-    const left = new Set()
+    const part = i => path.join(this._partsDir(rec.id), String(i))
     const names = new Set(rec.files.map(f => sameName(f.path)))
+    const claimed = []
     for (const [i, file] of rec.files.entries()) {
-      const part = path.join(this._partsDir(rec.id), String(i))
-      if (rec.selected[i] && !file.own) {
-        const wanted = file.path
-        let n = 1
-        for (;;) {
-          const stat = await statOrNull(this._dest(rec, i))
-          if (!stat || (rec.reuse && stat.isFile())) break
-          do {
-            file.path = path.posix.join(path.posix.dirname(wanted), numbered(path.posix.basename(wanted), ++n))
-          } while (names.has(sameName(file.path)))
-        }
-        names.add(sameName(file.path))
+      if (!rec.selected[i] || file.own) continue
+      const wanted = file.path
+      let n = 1
+      for (;;) {
+        const stat = await statOrNull(this._dest(rec, i))
+        if (!stat || (rec.reuse && stat.isFile())) break
+        do {
+          file.path = path.posix.join(path.posix.dirname(wanted), numbered(path.posix.basename(wanted), ++n))
+        } while (names.has(sameName(file.path)))
+      }
+      names.add(sameName(file.path))
+      claimed.push(i)
+    }
+    // Remembered first. After a crash in between, these files are known to be ours.
+    for (const i of claimed) rec.files[i].own = true
+    rec.placed = true
+    await this.save()
+    try {
+      while (claimed.length) {
+        const i = claimed[0]
         // The name is taken straight away, by an empty file. Otherwise another
         // app could save something there before the first piece arrives.
         const dest = this._dest(rec, i)
-        if (await statOrNull(part)) await move(part, dest)
-        else if (file.length && !await statOrNull(dest)) {
+        if (await statOrNull(part(i))) await move(part(i), dest)
+        else if (rec.files[i].length && !await statOrNull(dest)) {
           await fs.mkdir(path.dirname(dest), { recursive: true })
           await (await fs.open(dest, 'wx')).close()
         }
-        file.own = true
-      } else if (!rec.selected[i] && file.own && bits && !fileComplete(rec, file, bits)) {
-        const dest = this._dest(rec, i)
-        if (await statOrNull(dest)) await move(dest, part)
-        file.own = false
-        this._parents(rec, i).forEach(dir => left.add(dir))
+        claimed.shift()
       }
+    } finally {
+      for (const i of claimed) rec.files[i].own = false
+    }
+
+    const left = new Set()
+    for (const [i, file] of rec.files.entries()) {
+      if (rec.selected[i] || !file.own || !bits || fileComplete(rec, file, bits)) continue
+      const dest = this._dest(rec, i)
+      if (await statOrNull(dest)) await move(dest, part(i))
+      file.own = false
+      this._parents(rec, i).forEach(dir => left.add(dir))
     }
     await removeEmptyDirs(left)
   }
@@ -826,7 +995,7 @@ export class Engine extends EventEmitter {
   _setError (rec, err) {
     const code = plainCode(err)
     rec.error = code
-    this._log(`${rec.name}: ${err.message}`)
+    this._logFor(rec, err)
   }
 
   // --- Running -------------------------------------------------------------
@@ -911,6 +1080,7 @@ export class Engine extends EventEmitter {
 
   /** Decides which torrents should be running, then makes it so. */
   _schedule () {
+    let running = 0
     let slots = this.settings.maxActive
     for (const rec of this.records) {
       let on = !this.closing && this.client && !rec.removed && !rec.paused && !rec.error
@@ -922,9 +1092,11 @@ export class Engine extends EventEmitter {
         slots--
       }
       rec.rt.on = Boolean(on)
+      if (on) running++
       rec.rt.measured = null
-      this._reconcile(rec).catch(err => this._log(`${rec.name}: ${err.stack}`))
+      this._reconcile(rec).catch(err => this._logFor(rec, err))
     }
+    if (this.client) this.client.maxConns = Math.max(8, Math.min(PEERS_EACH, Math.floor(PEERS_ALL / running)))
   }
 
   /** Brings one torrent in line with what is wanted. Only one of these loops
@@ -942,7 +1114,9 @@ export class Engine extends EventEmitter {
     await null // Let the caller finish what it was changing first.
     try {
       for (;;) {
-        if (rt.run && (!rt.on || rt.restart)) {
+        // Told to stop and then to go on, before this got its turn: stop all the
+        // same, because a run that was told to stop no longer counts pieces.
+        if (rt.run && (!rt.on || rt.restart || rt.run.stop.signal.aborted)) {
           await this._stop(rec)
         } else if (!rt.run && rt.on) {
           rt.restart = false
@@ -968,6 +1142,7 @@ export class Engine extends EventEmitter {
     if (!rec.files || !rec.placed) return
     try {
       await requireDir(rec.dir)
+      await this._recount(rec)
       const bits = await this._trustedBits(rec)
       if (!bits) return
       await this._settle(rec, bits)
@@ -981,7 +1156,7 @@ export class Engine extends EventEmitter {
 
   async _start (rec) {
     const rt = rec.rt
-    const run = { token: ++rt.token, stop: new AbortController(), torrent: null, phase: 'checking', closed: null, swarm: new Map() }
+    const run = { token: ++rt.token, stop: new AbortController(), torrent: null, phase: 'checking', closed: null, swarm: new Map(), givers: new Map(), strikes: new Map(), banned: new Set() }
     const current = () => rt.run === run && !run.stop.signal.aborted
     rt.run = run
     try {
@@ -995,6 +1170,7 @@ export class Engine extends EventEmitter {
       else await fs.access(rec.dir, fs.constants.W_OK)
       await this._place(rec)
 
+      await this._recount(rec)
       let bits = await this._trustedBits(rec)
       await this._settle(rec, bits)
       rec.placed = true
@@ -1004,8 +1180,9 @@ export class Engine extends EventEmitter {
         if (file.own && stats[i]?.size > file.length) await fs.truncate(this._dest(rec, i), file.length)
       }
       if (bits) rec.bits = Buffer.from(bits)
-      // From here until a clean stop, a crash must lead to a full check.
-      rec.stamp = null
+      // From here until a clean stop, a crash must lead to a full check. That
+      // can take hours, so not for finished files, which are only read.
+      rec.stamp = rec.finished && bits ? makeStamp(stats) : null
       await this.save()
       if (!current()) {
         // Nothing has been written since, so the check isn't needed after all.
@@ -1019,10 +1196,11 @@ export class Engine extends EventEmitter {
         store: PathStore,
         storeOpts: {
           paths: rec.files.map((_, i) => this._where(rec, i)),
+          there: stats.map(Boolean),
           guard: () => requireDir(rec.dir),
           onClosed: closed.resolve
         },
-        storeCacheSlots: Math.min(20, Math.max(1, Math.floor(CACHE_BYTES / rec.pieceLength))),
+        storeCacheSlots: 0, // macOS keeps recent data in memory by itself, once for all torrents.
         deselect: true,
         bitfield: bits || undefined
       })
@@ -1066,10 +1244,19 @@ export class Engine extends EventEmitter {
       this._schedule()
       this._changed()
     })
-    torrent.on('warning', err => this._log(`${rec.name}: ${err.message}`))
+    torrent.on('warning', err => {
+      const spoiled = /^Piece (\d+) failed verification$/.exec(err.message)
+      if (spoiled) this._blame(run, Number(spoiled[1]))
+      else this._log(`Download ${this.records.indexOf(rec) + 1}: ${describe(err)}`)
+    })
     torrent.on('peer', peer => { if (typeof peer === 'string' && rt.peers.size < 200) rt.peers.add(peer) })
     torrent.on('wire', wire => {
       this._guardWire(wire, rec.pieceCount)
+      if (run.banned.has(wire.peerId)) return wire.destroy()
+      wire.on('piece', index => {
+        if (!run.givers.has(index)) run.givers.set(index, new Set())
+        run.givers.get(index).add(wire.peerId)
+      })
       if (current()) this.emit('change')
       // Counted here because the torrent's own total includes handshakes.
       wire.on('upload', bytes => {
@@ -1100,6 +1287,8 @@ export class Engine extends EventEmitter {
       for (const peer of rt.peers) torrent.addPeer(peer)
     })
     torrent.on('verified', index => {
+      for (const id of run.givers.get(index) || []) run.strikes.delete(id)
+      run.givers.delete(index)
       if (!current() || run.phase !== 'running') return
       if (run.wanted[index]) {
         run.wanted[index] = 0
@@ -1107,6 +1296,19 @@ export class Engine extends EventEmitter {
       }
       this.emit('change')
     })
+  }
+
+  /** A piece was wrong. WebTorrent would ask the same people for it for ever, so
+   *  whoever sent it alone, or keeps being involved, is turned away. */
+  _blame ({ torrent, givers, strikes, banned }, index) {
+    const ids = givers.get(index) || []
+    givers.delete(index)
+    for (const id of ids) {
+      strikes.set(id, (strikes.get(id) || 0) + 1 / ids.size)
+      if (strikes.get(id) < 1) continue
+      banned.add(id)
+      for (const wire of [...torrent.wires]) if (wire.peerId === id) wire.destroy()
+    }
   }
 
   /** Tells WebTorrent which pieces to get, and counts the missing ones. */
@@ -1132,6 +1334,7 @@ export class Engine extends EventEmitter {
       i = end
     }
     torrent._updateSelections()
+    rec.stamp = null
     if (rec.finished) {
       // A finished file was damaged. Get the bad parts again.
       rec.finished = false
@@ -1142,14 +1345,16 @@ export class Engine extends EventEmitter {
 
   async _finish (rec, run) {
     const current = () => rec.rt.run === run && !run.stop.signal.aborted
+    let stats
     try {
-      await requireDir(rec.dir)
+      await this._requireFinishedFiles(rec)
       // WebTorrent never creates empty files.
       for (const [i, file] of rec.files.entries()) {
         if (file.length || file.pad || !rec.selected[i]) continue
         await fs.mkdir(path.dirname(this._dest(rec, i)), { recursive: true })
         await (await fs.open(this._dest(rec, i), 'a')).close()
       }
+      stats = await this._stats(rec)
     } catch (err) {
       if (!current()) return
       this._setError(rec, err)
@@ -1159,6 +1364,14 @@ export class Engine extends EventEmitter {
     }
     // Something may have been ticked, paused or removed while that ran.
     if (!current() || run.missing) return
+    if (rec.files.some((f, i) => rec.selected[i] && stats[i]?.size !== f.length)) {
+      // Something else changed a file. Check everything again.
+      Object.assign(run, { phase: 'checking', stamp: null })
+      rec.stamp = null
+      rec.rt.restart = true
+      this._reconcile(rec)
+      return
+    }
     rec.finished = true
     const tell = !rec.notified
     rec.notified = true
@@ -1250,7 +1463,7 @@ export class Engine extends EventEmitter {
       rec.notified = false
       rec.share = 'auto'
     }
-    if (live && !this._unsettled(rec, live)) this._choose(rec, run)
+    if (live && !run.stop.signal.aborted && !run.torrent.destroyed && !this._unsettled(rec, live)) this._choose(rec, run)
     else rec.rt.restart = true
     this._schedule()
     await this._changed()
@@ -1308,7 +1521,6 @@ export class Engine extends EventEmitter {
     return rec.files ? this._dest(rec, 0) : rec.dir
   }
 
-  /** The path to show for a torrent, or to open for one finished file. */
   /** What to copy when a finished download goes to OneDrive. */
   async uploadPlan (id) {
     const rec = this._get(id)
@@ -1329,6 +1541,7 @@ export class Engine extends EventEmitter {
     await this._changed()
   }
 
+  /** The path to show for a torrent, or to open for one finished file. */
   async locate (id, index = null) {
     const rec = this._get(id)
     if (index === null) {
@@ -1357,7 +1570,7 @@ export class Engine extends EventEmitter {
 
   _measured (rec) {
     const torrent = rec.rt.run?.torrent
-    const now = Date.now()
+    const now = performance.now() // Date.now() can jump back by hours.
     const old = rec.rt.measured
     if (old && (!torrent || now - old.at < MEASURE_EVERY)) return old
     rec.rt.measured = { at: now, ...measure(rec, torrent && !torrent.destroyed ? torrent : null) }
@@ -1491,7 +1704,8 @@ function adoptPlan (rec, { parsed, plan }) {
 }
 
 function chosenFiles (files, selected) {
-  const chosen = files.map((f, i) => !f.pad && (selected === null || selected.includes(i)))
+  const wanted = selected && new Set(selected)
+  const chosen = files.map((f, i) => !f.pad && (!wanted || wanted.has(i)))
   if (!chosen.includes(true)) throw new PlainError('noFiles')
   return chosen
 }
@@ -1500,7 +1714,7 @@ const canReuse = (stat, multi) => Boolean(stat) && (multi ? stat.isDirectory() :
 
 /** Rebuilds a record from state.json, or returns null if it can't be trusted. */
 function reviveRecord (saved, defaultDir) {
-  if (!saved || !/^[0-9a-f]{40}$/.test(saved.id) || !saved.source) return null
+  if (!saved || typeof saved.id !== 'string' || !/^[0-9a-f]{40}$/.test(saved.id) || !saved.source) return null
   const rec = newRecord(cleanSource({ ...saved.source, infoHash: saved.id }), usableDir(saved.dir) ? saved.dir : defaultDir, saved.reuse === true)
   rec.name = cleanName(saved.name ?? '') || rec.name
   if (Number.isFinite(saved.added)) rec.added = saved.added
@@ -1509,15 +1723,16 @@ function reviveRecord (saved, defaultDir) {
   if (Object.hasOwn(TEXT, saved.error ?? '')) rec.error = saved.error
   if (Number.isFinite(saved.uploaded) && saved.uploaded > 0) rec.uploaded = saved.uploaded
   if (saved.folder) {
-    if (cleanName(saved.folder) === '' || /[/\\]/.test(saved.folder)) return null
+    if (typeof saved.folder !== 'string' || cleanName(saved.folder) === '' || /[/\\]/.test(saved.folder)) return null
     rec.folder = saved.folder
   }
   if (saved.files) {
     if (!Array.isArray(saved.files) || !Array.isArray(saved.selected) || saved.selected.length !== saved.files.length) return null
-    if (!(saved.pieceLength > 0) || !(saved.pieceCount > 0)) return null
     const size = n => Number.isSafeInteger(n) && n >= 0
     const inside = p => typeof p === 'string' && !p.includes('\0') && !p.split('/').some(part => part === '' || part === '.' || part === '..')
     if (!saved.files.every(f => f && size(f.length) && size(f.offset) && (f.pad === true || inside(f.path)))) return null
+    const total = saved.files.reduce((sum, f) => f.offset === sum ? sum + f.length : NaN, 0)
+    if (!(total > 0) || !Number.isSafeInteger(saved.pieceLength) || saved.pieceCount !== Math.ceil(total / saved.pieceLength)) return null
     rec.files = saved.files.map(f => ({ path: f.pad ? '' : f.path, length: f.length, offset: f.offset, pad: f.pad === true, own: f.own === true }))
     rec.selected = saved.selected.map((on, i) => on === true && !rec.files[i].pad)
     rec.pieceLength = saved.pieceLength
@@ -1529,6 +1744,7 @@ function reviveRecord (saved, defaultDir) {
   } else {
     rec.finished = false
     rec.placed = false
+    if (rec.error === 'gone') rec.error = null
   }
   return rec
 }
