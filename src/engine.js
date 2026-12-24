@@ -413,6 +413,7 @@ export class Engine extends EventEmitter {
     this.defaultDir = defaultDir
     this.clientOptions = client
     this.settings = defaultSettings(defaultDir)
+    this.wasHeld = true
     this.place = { network: null, power: false } // Until main.js says otherwise, send nothing.
     this.records = [] // Oldest first.
     this.previews = new Map()
@@ -838,10 +839,16 @@ export class Engine extends EventEmitter {
     this.emit('change')
   }
 
-  /** Stops sending to everyone at once. */
+  /** Stops sending to everyone at once, or lets people back in. */
   _applyHold () {
-    if (!this._held()) return
+    const held = Boolean(this._held())
+    const changed = held !== this.wasHeld
+    this.wasHeld = held
     for (const torrent of this.client?.torrents || []) {
+      if (!held) {
+        if (changed) torrent._rechoke() // Otherwise it can take WebTorrent ten seconds.
+        continue
+      }
       for (const wire of [...torrent.wires]) {
         // Anyone being sent to may have data queued, which only hanging up stops.
         if (!wire.amChoking && wire.peerInterested) wire.destroy()
@@ -851,9 +858,14 @@ export class Engine extends EventEmitter {
   }
 
   /** While sending is held, nobody is let in and every request is turned down. */
-  _guardWire (wire) {
+  _guardWire (wire, pieceCount) {
     const { unchoke, piece } = wire
     if (this._held()) wire.choke()
+    // WebTorrent takes everyone for a seeder at first, and doesn't correct that
+    // for people with part of the torrent. It never lets seeders back in.
+    const judge = () => { wire.isSeeder = isSeeder(wire, pieceCount) }
+    wire.on('bitfield', judge)
+    queueMicrotask(judge)
     wire.unchoke = () => { if (!this._held()) unchoke.call(wire) }
     wire.piece = (index, offset, buffer) => {
       if (!this._held()) piece.call(wire, index, offset, buffer)
@@ -1026,7 +1038,7 @@ export class Engine extends EventEmitter {
     torrent.on('warning', err => this._log(`${rec.name}: ${err.message}`))
     torrent.on('peer', peer => { if (typeof peer === 'string' && rt.peers.size < 200) rt.peers.add(peer) })
     torrent.on('wire', wire => {
-      this._guardWire(wire)
+      this._guardWire(wire, rec.pieceCount)
       if (current()) this.emit('change')
       // Counted here because the torrent's own total includes handshakes.
       wire.on('upload', bytes => {

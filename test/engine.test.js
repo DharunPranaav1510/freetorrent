@@ -611,15 +611,20 @@ test('16c. nothing is sent during a download either, away from home', async () =
   const one = await fresh({ careful: true, home: HOME.network })
   const two = await fresh()
   const id = await add(one.engine, torrent)
-  await until(() => row(one.engine, id).have > 600 * KB, 'a head start')
+  await until(() => row(one.engine, id).have > 1500 * KB, 'a head start')
+  // They meet when both have a part. WebTorrent takes such people for seeders,
+  // and wouldn't let them back in after a hold.
+  await one.engine.pause(id)
   await add(two.engine, torrent)
+  await until(() => row(two.engine, id).have > 300 * KB, 'a part of it')
+  await one.engine.resume(id)
   await until(() => row(two.engine, id).swarm?.leechers === 1, 'the two to meet')
   const before = row(one.engine, id).have
   await sleep(3000)
   assert.equal(one.engine.records[0].uploaded, 0)
   assert.ok(row(one.engine, id).have > before, 'the download itself carries on')
   await one.engine.setPlace(HOME)
-  await until(() => one.engine.records[0].uploaded > 0, 'sending at home', 20_000)
+  await until(() => one.engine.records[0].uploaded > 0, 'sending at home', 5000)
   await one.engine.setPlace({ ...HOME, network: 'cafe' })
   const sent = one.engine.records[0].uploaded
   await sleep(1500)
