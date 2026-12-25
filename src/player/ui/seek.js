@@ -152,6 +152,7 @@ export function makeSeek (deck) {
     const url = thumbs.get(key)
     if (url) image.src = url
     if (url) image.hidden = false
+    keepInside()
   }
 
   function showPreview () {
@@ -176,6 +177,13 @@ export function makeSeek (deck) {
         }
       }
     }
+    keepInside()
+  }
+
+  /** The preview follows the pointer, but stays in the window. It gets wider when its picture comes. */
+  function keepInside () {
+    const pointer = view.drag ?? view.pointer
+    if (pointer === null || preview.hidden) return
     const half = preview.offsetWidth / 2
     const { left } = el.getBoundingClientRect()
     preview.style.left = `${Math.min(Math.max(pointer, half + 8 - left), innerWidth - half - 8 - left)}px`

@@ -11,25 +11,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15-intel]
-    runs-on: ${{ matrix.mac }}
-    timeout-minutes: 12
+        icon: [as-is, no-layers]
+    runs-on: macos-26-intel
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - run: |
-          time osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("/Applications/Safari.app").size.width'
-      - run: npm ci
       - uses: actions/download-artifact@v8
         with:
           name: Undertow
           path: dist
-          run-id: 51717058267
+          run-id: 51720269726
           github-token: ${{ github.token }}
-      - run: bash .github/probe/probe.sh
+      - run: bash .github/probe/probe.sh ${{ matrix.icon }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: probe-${{ matrix.mac }}
+          name: probe-${{ matrix.icon }}
           path: pictures

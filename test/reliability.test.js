@@ -635,8 +635,11 @@ test('r23. the window hears plain words, and keeps hearing after the clock is se
   await sleep(1100)
   child.send({ type: 'clock' })
   await sleep(100)
-  const before = heard.filter(m => m.type === 'snapshot').length
-  await until(() => heard.filter(m => m.type === 'snapshot').length >= before + 2, 'more snapshots', 5000)
+  // Nothing is sent while nothing changes, so change something, twice.
+  for (const maxActive of [7, 8]) {
+    child.send({ n: maxActive, command: 'setSettings', args: [{ maxActive }] })
+    await until(() => heard.findLast(m => m.type === 'snapshot').data.settings.maxActive === maxActive, 'a snapshot with the change', 5000)
+  }
   child.kill('SIGKILL')
   await child.exit
 })

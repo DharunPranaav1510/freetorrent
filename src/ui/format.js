@@ -38,7 +38,8 @@ export function timeLeft (seconds) {
 }
 
 /** 1204 becomes "1,204". */
-export const count = n => n.toLocaleString('en-US')
+const inThousands = new Intl.NumberFormat('en-US') // Made once, because making it is slow.
+export const count = n => inThousands.format(n)
 
 const many = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`
 const people = swarm => [
@@ -94,11 +95,11 @@ export function status (row, home) {
       return `${who}, sent back ${size(row.uploaded)}${row.goal ? ` of ${size(row.goal)}` : ''}`
     }
     case 'paused': return row.finished ? 'Downloaded. Sharing is paused.' : 'Paused'
-    case 'done': return row.held ? `Downloaded. ${HELD[row.held]}` : 'Downloaded'
+    case 'done': return row.held ? `Downloaded. ${HELD[row.held]}.` : 'Downloaded'
     case 'error': return row.error
     case 'kept': return `Saved in ${shortPath(row.dir, home)}`
-    case 'part': return `Not finished. Saved in ${shortPath(row.dir, home)}`
-    case 'away': return `Can’t find ${shortPath(row.dir, home)}. If it’s on another disk, connect it`
+    case 'part': return `Not finished. Saved in ${shortPath(row.dir, home)}.`
+    case 'away': return `Can’t find ${shortPath(row.dir, home)}. If it’s on another disk, connect it.`
     default: return ''
   }
 }

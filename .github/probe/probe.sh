@@ -1,41 +1,31 @@
-mkdir -p pictures ~/films
-node -e "require('electron')" || true
-sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db "select client, auth_value from access where service = 'kTCCServiceMicrophone'"
-system_profiler SPAudioDataType
+# How long Undertow takes to ask its first question from a disk image, and what
+# the icon service is doing meanwhile.
+mkdir -p pictures
 hdiutil attach -nobrowse -readonly dist/*.dmg | tail -1
-cp -R /Volumes/Undertow/Undertow.app /Applications/
-cp -R node_modules/electron/dist/Electron.app /tmp/Renamed.app
-plutil -replace CFBundleIdentifier -string in.dharun.probe /tmp/Renamed.app/Contents/Info.plist
-codesign --force --deep --sign - /tmp/Renamed.app
-F=/Applications/Undertow.app/Contents/Resources/ffmpeg/ffmpeg
-$F -v error -f lavfi -i testsrc2=size=640x360:rate=25:duration=30 -f lavfi -i sine=duration=30 -pix_fmt yuv420p -c:v libx264 -c:a aac ~/films/film.mp4
-mkdir -p ~/Library/Application\ Support/Undertow
-echo '{"version":1,"settings":{"log":false,"careful":false},"records":[]}' > ~/Library/Application\ Support/Undertow/state.json
-try() {
-  echo "=== $1"
-  local name=$1 from=$(date '+%Y-%m-%d %H:%M:%S'); shift
-  "$@"
-  sleep 22
-  screencapture -x "pictures/$name.png"
-  log show --start "$from" --style compact --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "Microphone"' | grep -E "PROMPT|RESULT|SUBJECT|ATTRIB|AUTHREQ" | cut -c1-420 | head -14
-  pkill -f 'MacOS/(Electron|Undertow)' || true
-  sleep 3
-}
-if [ "$(uname -m)" = x86_64 ]; then
-  # No sender or tracker here, so the network question can wait behind.
-  play() { open -a /Applications/Undertow.app ~/films/film.mp4 --args --remote-debugging-port=9333; }
-  answer() { osascript -e "tell application \"System Events\" to click (first button of window 1 of process \"UserNotificationCenter\" whose name starts with \"$1\")"; }
-  text() { osascript -e 'tell application "System Events" to get value of every static text of window 1 of process "UserNotificationCenter"'; }
-  round() {
-    play; sleep 15; text; node .github/probe/state.mjs "$1-before"
-    answer "$1"; sleep 3; text; answer Allow; sleep 5; text; node .github/probe/state.mjs "$1-after"
-    screencapture -x "pictures/$1-after.png"
-    osascript -e 'tell application id "in.dharun.undertow" to quit'; sleep 6
-    play; sleep 10; text; node .github/probe/state.mjs "$1-again"
-    screencapture -x "pictures/$1-again.png"
-    osascript -e 'tell application id "in.dharun.undertow" to quit'; sleep 6
-  }
-  round Don
-  tccutil reset Microphone in.dharun.undertow
-  round Allow
+A=/Volumes/Undertow/Undertow.app
+if [ "$1" != as-is ]; then
+  mkdir /tmp/v; cp -R $A /tmp/v/Undertow.app; R=/tmp/v/Undertow.app/Contents
+  rm $R/Resources/Assets.car; plutil -remove CFBundleIconName $R/Info.plist
+  [ "$1" = stock ] && cp /System/Applications/Calculator.app/Contents/Resources/*.icns "$R/Resources/$(plutil -extract CFBundleIconFile raw $R/Info.plist)" 
+  codesign --force --deep --sign - --preserve-metadata=entitlements /tmp/v/Undertow.app
+  hdiutil create -quiet -volname Variant -srcfolder /tmp/v -format UDZO /tmp/v.dmg
+  hdiutil detach -quiet /Volumes/Undertow
+  hdiutil attach -nobrowse -readonly /tmp/v.dmg | tail -1
+  A=/Volumes/Variant/Undertow.app
 fi
+icon() { osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("'"$1"'").size.width'; }
+echo "Safari icon"; time icon /Applications/Safari.app
+uptime
+from=$(date +%s); open $A
+for i in $(seq 1 60); do
+  n=$(osascript -e 'tell application "System Events" to count windows of process "Undertow"' 2>/dev/null)
+  if [ "${n:-0}" != 0 ]; then echo "=== $1: the question after $(( $(date +%s) - from )) seconds"; break; fi
+  if [ $i = 12 ] || [ $i = 40 ]; then
+    uptime; ps -Aro pid,pcpu,etime,comm | head -12
+    for p in iconservicesagent iconservicesd; do
+      for id in $(pgrep -x $p); do echo "--- $p $id"; sudo sample $id 2 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-170 | head -90; done
+    done
+  fi
+  sleep 4
+done
+screencapture -x pictures/end.png
