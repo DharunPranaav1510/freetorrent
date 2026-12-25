@@ -142,6 +142,8 @@ Every line is one moment of one download. The first column says which: `start`, 
 
 `npm test` runs the tests. Run `node scripts/get-ffmpeg.js` once before that, or the tests of the player fail. They take a minute or two. The tests send real torrents from one part of your computer to another, and use nothing on the internet.
 
+`node --test --test-concurrency=1 test/app/*.test.js` opens the real app and uses all of it with real clicks and keys, in about seven minutes on a Mac. The home folder, the Finder, the Trash, the network and OneDrive are stand-ins, so your own files and list aren’t touched. Windows open and close while it runs. On Linux it needs Xvfb and an ordinary user, not root.
+
 ## See the UI kit
 
 ```
