@@ -294,6 +294,7 @@ test('d9. a file is filled from its start, because some disks can’t leave gaps
   await until(() => row(engine, id).have > 2 * MB, 'the first part')
   const { size } = await fs.stat(engine._dest(rec, 0))
   assert.ok(size < 15 * MB, `the file is ${size} bytes long already`)
+  await engine.close() // Or the rest of it slows down the next test.
 })
 
 // --- Padding ----------------------------------------------------------------------------

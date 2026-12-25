@@ -1,6 +1,6 @@
 # What is left
 
-For whoever works on Undertow next, a person or an AI. Written on 25 December 2026 at 75b9a67. Read `CLAUDE.md`, `DESIGN.md` and `README.md` first, then this. Delete a line here when it is done.
+For whoever works on Undertow next, a person or an AI. Written on 25 December 2026, with pull requests 9 to 12 in it. Read `CLAUDE.md`, `DESIGN.md` and `README.md` first, then this. Delete a line here when it is done.
 
 ## Rules that aren't written elsewhere
 
@@ -13,62 +13,48 @@ For whoever works on Undertow next, a person or an AI. Written on 25 December 20
 
 ## How to test
 
-- `npm ci`, `node scripts/get-ffmpeg.js`, `npm test`. On Linux, run it as an ordinary user, not root. All 218 tests passed there at 75b9a67, in about a minute.
+- `npm ci`, `node scripts/get-ffmpeg.js`, `npm test`. On Linux, run it as an ordinary user, not root, with FFmpeg 9 in `vendor/ffmpeg/linux-x64` (`ffmpeg` and `ffprobe`). With FFmpeg 6 one test of rare colour names fails, because that version doesn't know them. All 229 tests passed there, in about a minute.
+- `node --test --test-concurrency=3 test/app/*.test.js` uses the whole app with real clicks and keys. All 45 parts passed on Linux and on GitHub's Intel Mac.
+- `npx electron test/media/play.js` plays 53 kinds of films and songs. All were fine on GitHub's Macs, Intel and Apple Silicon.
 - A push to `claude/project-thread-8geqyq` that changes the code starts `mac.yml`: it makes the `.dmg`, runs the tests on four Macs, and `test/mac/use-app.js` installs and uses the app on the same four. Pictures and the `.dmg` stay on the run's page for 7 days. A newer push cancels the run before it.
 - Only about five Macs run at once for the whole account, so a run can take 15 to 60 minutes. A job that GitHub cancels while it waits isn't a fault. Start it again.
 
 ## What GitHub's Macs have shown
 
-The combined version, 75b9a67 with pull requests 5 to 8, ran in [51724452519](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51724452519):
+With pull requests 9 to 12, on 25 December 2026. `npm test` is from run [51745748075](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51745748075), before the last repair of the subtitles:
 
 | Mac | `npm test` | `use-app.js` |
 | --- | --- | --- |
-| macOS 15, Apple Silicon | passed | passed |
-| macOS 26, Apple Silicon | passed | passed |
-| macOS 15, Intel | 16c failed, see pull request 11 | stopped at the film, a mistake in the test, see below |
-| macOS 26, Intel | passed | stopped at the first start, see below |
+| macOS 15, Apple Silicon | passed | passed at 75b9a67, see Actions for newer runs |
+| macOS 26, Apple Silicon | passed | passed in [51740840759](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51740840759) |
+| macOS 15, Intel | passed | passed |
+| macOS 26, Intel | passed | never got to its end, see below |
 
-The version before it, 4836f7c, passed all of `use-app.js` on macOS 15 with Intel too.
-
-### macOS 26 with Intel: the first start seems to hang
+### macOS 26 with Intel: the first start can take minutes
 
 `use-app.js` has never got to its end there. Undertow starts, but shows nothing for minutes. What is known:
 
-- The main thread waits in `-[ISIconManager _init]`, for an answer from macOS's icon service. AppKit asks it for an icon while it makes the "Move Undertow to Applications?" question, and again for the Dock.
-- Right after such a Mac has started, the icon service is slow for every app. A plain script that asked for Safari's icon waited 10, 13, 30, 53 and 65 seconds on five different machines.
-- The question came after 87 and 163 seconds on two machines, and not within 240 seconds on two others.
-- It isn't the layered icon. A copy without `Assets.car` and `CFBundleIconName` took 321 seconds.
-- `iconservicesagent` and `iconservicesd` were doing nothing while Undertow waited, so what they wait for is not known.
+- The main thread waits in `-[ISIconManager _init]`, for an answer from macOS's icon service. AppKit asks it for an icon while it makes the "Move Undertow to Applications?" question, and again when the copy in Applications starts.
+- Right after such a Mac has started, the icon service is slow for every app. A plain script that asked for Safari's icon waited 10, 13, 30, 53, 65 and 136 seconds on six different machines.
+- The question came after 87, 163 and 180 seconds on three machines, and not within 240 seconds on two others. The third one then answered nothing for ten more minutes after it had moved to Applications.
+- Two later tries got the question after 31 and 144 seconds. The copy in Applications then waited more than ten minutes both times, so that part never passed on this Mac.
+- It isn't the layered icon. A copy without `Assets.car` and `CFBundleIconName` took 321 seconds. Don't look there again.
 - From Applications, about five minutes after the machine started, Undertow opened a film there within seconds.
 
-So it looks like those virtual Macs and not Undertow, but no real Intel Mac with macOS 26 has tried it. What is left is to let the test wait longer: in `test/mac/use-app.js`, the limit for "the question about moving" is 240 seconds and should be about 600, and `quit()` can hit the 120 seconds of `run()` for the same reason. The `use` jobs in `mac.yml` then need `timeout-minutes: 30`. Someone with such a Mac should also just open the app once.
+So it looks like those virtual Macs and not Undertow, but no ordinary Intel Mac with macOS 26 has tried it. Someone with one should open the app once.
 
 ### Where one device both plays and records
 
-macOS asks for the microphone when a film starts, on GitHub's Intel Macs and with some headsets. Undertow never records. A try to start the sound before the answer is lost, so `resume()` in `src/player/ui/sound.js` tries again every second. That retry is in 75b9a67, but hasn't been seen to work yet: by hand on such a Mac, one more `resume()` after the answer did start the film.
-
-`refuse()` in `test/mac/use-app.js` should show it, by answering after ten seconds. In run 51724452519 it never pressed the button: the question was still on the screen in the last picture. The likely reason is that its AppleScript calls a variable `no`, which is a word AppleScript keeps for itself. Give it another name, such as `refusal`, and run it again.
+macOS asks for the microphone when a film starts, on GitHub's Intel Macs and with some headsets. Undertow never records. Until the answer the sound can't start, and the film stands still. `resume()` in `src/player/ui/sound.js` tries again every five seconds, and stops the sound before each try. Trying again every one, three or six seconds without stopping it first left the film still for good after a slow answer. With the stop it played within two seconds of each answer, after 3 to 60 seconds.
 
 ### macOS 15
 
 `ObjC.import('UniformTypeIdentifiers')` fails there. `src/default-app.js` loads that part by hand.
 
-## Open pull requests
-
-None of these is approved yet.
-
-- **11** changes only test 16c, which fails now and then on a busy computer. It failed in run 51724452519 on macOS 15 with Intel. The app is right, the test had nothing left to send.
-- **9** teaches the player more kinds of files. After it is merged, add the new endings to `MEDIA` in `scripts/pack.js`, so that Open With offers them:
-  video `264 265 266 3gp2 3gpp amv avc bik dvr-ms evo gxf m2p mp2v mp4v mpeg1 mpeg2 mpv nsv nuv obu ogx roq tod tp trp vc1 vro vvc wm`,
-  audio `3ga a52 aa3 adts aob awb bwf f4a f4b m4r mlp mp1 mpa mpga oma rf64 shn voc vqf weba`.
-  Leave `ts` and `mts` out of `FORMATS` in `src/default-app.js`.
-- **10** tests the whole app with real clicks and keys, and fixes what that found.
-
-After each merge, run the tests on Linux and look at the Mac run.
-
 ## Not proven anywhere
 
-- macOS 13 and 14, a real Intel Mac, and a Mac with a real graphics chip and real speakers.
+- macOS 13 and 14, an ordinary Intel Mac (above all with macOS 26), and any Mac with a real graphics chip, an HDR screen and real speakers.
+- Downloads onto different kinds of disks on Apple Silicon. They were tried on an Intel Mac only.
 - Sending that starts and stops by itself when a real Mac changes network or loses power.
 - A real upload to OneDrive.
 - Notifications, and a disk that is unplugged during a download.
