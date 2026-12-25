@@ -17,13 +17,15 @@ export const FORMATS = [
 
 const SCRIPT = `
 ObjC.import('AppKit')
-ObjC.import('UniformTypeIdentifiers')
+// macOS 15 and older can't import this part by name, so it is loaded by hand.
+$.NSBundle.bundleWithPath('/System/Library/Frameworks/UniformTypeIdentifiers.framework').load
+const UTType = $.NSClassFromString('UTType')
 function run ([bundle, wanted, ...formats]) {
   const mac = $.NSWorkspace.sharedWorkspace
   const idOf = path => { const found = $.NSBundle.bundleWithPath(path); return found.isNil() ? '' : found.bundleIdentifier.js }
   const ours = idOf(bundle)
   const look = format => {
-    const url = mac.URLForApplicationToOpenContentType($.UTType.typeWithFilenameExtension(format))
+    const url = mac.URLForApplicationToOpenContentType(UTType.typeWithFilenameExtension(format))
     if (url.isNil()) return { app: '', ours: false }
     const path = url.path.js
     return { app: path.split('/').pop().replace(/\\.app$/, ''), ours: idOf(path) === ours }
@@ -31,7 +33,7 @@ function run ([bundle, wanted, ...formats]) {
   if (wanted) {
     // The Mac asks the person first and doesn't tell us about a "no", so this
     // looks again until the answer is yes or a minute has gone by.
-    mac.setDefaultApplicationAtURLToOpenContentTypeCompletionHandler($.NSURL.fileURLWithPath(bundle), $.UTType.typeWithFilenameExtension(wanted), $())
+    mac.setDefaultApplicationAtURLToOpenContentTypeCompletionHandler($.NSURL.fileURLWithPath(bundle), UTType.typeWithFilenameExtension(wanted), $())
     for (let i = 0; i < 120 && !look(wanted).ours; i++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.5))
   }
   return JSON.stringify(formats.map(look))
