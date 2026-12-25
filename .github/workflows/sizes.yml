@@ -1,0 +1,25 @@
+# Downloads of every size, on one of GitHub's Macs. mac.yml tests the app itself.
+name: Sizes
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-5xp4vk]
+    paths: [test/mac/probe.js, .github/workflows/sizes.yml]
+
+permissions:
+  contents: read
+
+concurrency: # One Mac at a time, because only a few run at once.
+  group: sizes
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: node test/mac/probe.js
