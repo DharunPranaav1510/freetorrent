@@ -1,0 +1,33 @@
+# Measures heavy use on one of GitHub's Macs, against the version before.
+name: Heavy use
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-fst6ul]
+    paths: [src/engine*.js, src/quick-keys.js, test/heavy-use.test.js, test/mac/heavy-use.js, .github/workflows/heavy-use.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: heavy-use-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node --test test/heavy-use.test.js test/engine.test.js test/reliability.test.js
+        if: ${{ !cancelled() }}
+      - run: |
+          git worktree add ../before ac01b37
+          ln -s "$PWD/node_modules" ../before/node_modules
+          node test/mac/heavy-use.js ../before
+        if: ${{ !cancelled() }}
