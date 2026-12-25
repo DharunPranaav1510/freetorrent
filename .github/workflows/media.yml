@@ -5,7 +5,7 @@ name: Media
 on:
   workflow_dispatch:
   push:
-    branches: [claude/project-thread-8geqyq, claude/finish-undertow-i384ju]
+    branches: [claude/project-thread-8geqyq]
     paths: [src/player/**, test/media/**, .github/workflows/media.yml]
 
 permissions:
