@@ -8,7 +8,7 @@ This page is the reason behind the look. The look itself lives in four places:
 |---|---|
 | `src/ui/theme.css` | Every colour, size, corner, shadow and speed, set once by name, and the shared parts made from them |
 | `src/ui/kit.js` | The functions that make those parts |
-| `design/kit/` | The UI kit: every name and part, when to use it, its code, and the whole app with sample torrents. Open it with `npm run kit` |
+| `design/kit/` | The UI kit: every name and part, when to use it, its code, the water, the whole app with sample torrents and the player with a sample film. Open it with `npm run kit` |
 | `test/design.test.js` | Fails if something strays: a colour without a name, teal, words that are hard to read, a gap in the dark theme |
 
 **Something new?** Look in the kit first. If a part is there, use it. If not, build it from the names in `theme.css`. If a second screen needs it too, move it to `kit.js` and `theme.css`, and add it to `design/kit/parts.js` (or `tokens.js` for a new name).
@@ -211,7 +211,7 @@ Three rules on top of the others:
 - Main words stay `--ink`, second-level words `--soft`, errors `--bad`.
 - “Controls take the picture’s colours” in the panel, under Picture, switches it off. Then everything is orange.
 
-On the worst scene, a white film, words have at least 4.5 to 1 and controls 3 to 1. Check a new part on a white, a black and a busy film.
+On the worst scene, a white film, words have at least 4.5 to 1 and controls 3 to 1. Check a new part on a white, a black and a busy film. The kit has all three, under Player.
 
 ### Parts of the player
 
