@@ -152,6 +152,7 @@ export class Page {
 
   async click (selector, words, options) {
     const { x, y } = await this.spot(selector, words)
+    await this.run('() => addEventListener("click", event => { window.lastClick = event.target.outerHTML.slice(0, 120) }, { capture: true, once: true })')
     await this.clickAt(x, y, options)
   }
 
@@ -326,7 +327,11 @@ class App {
     await this.link(torrent.magnet)
     await this.page.wait('dialog h2', torrent.name)
     await this.page.press('Download')
-    await until(() => this.row(torrent.name), `${torrent.name} in the list`)
+    await until(() => this.row(torrent.name), `${torrent.name} in the list`).catch(async err => {
+      await this.page.picture(`failed-${torrent.name}`)
+      const dimmed = await this.page.run('() => [...document.querySelectorAll("button:disabled")].map(el => el.innerText || el.title)')
+      throw new Error(`${err.message}. The window says: ${(await this.page.words('dialog, body')).join(' | ').slice(0, 600)}. Dimmed: ${dimmed}. Last click: ${await this.page.run('() => window.lastClick')}. ${this.log.split('\n').filter(line => !/dbus|ERROR:/.test(line)).slice(-8).join(' / ')}`)
+    })
     if (wait) await this.is(torrent.name, 'done sharing', 30_000)
   }
 

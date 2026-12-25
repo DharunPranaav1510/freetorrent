@@ -44,8 +44,8 @@ test('app 31. a copy goes into OneDrive, and nothing there is replaced', { skip 
   const did = (await app.take()).filter(([what]) => what === 'start')
   assert.deepEqual(did[0], ['start', 'OneDrive'], 'Microsoft’s app is woken')
   await page.click('.toast button', 'Show')
-  await until(async () => (await app.main(() => stage.did.length)), 'Finder')
-  assert.match((await app.take())[0][1], /OneDrive-Personal\/Undertow\/Our film( 2)?$/)
+  const [, shown] = await until(async () => (await app.take()).find(([what]) => what === 'show'), 'Finder')
+  assert.match(shown, /OneDrive-Personal\/Undertow\/Our film( 2)?$/)
 })
 
 test('app 32. with two accounts it asks which one', { skip }, async () => {
