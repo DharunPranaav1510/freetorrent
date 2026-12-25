@@ -140,7 +140,9 @@ for (const format of ['APFS', 'HFS+J', 'ExFAT', 'FAT32']) {
 test('a file of 4 GB or more is refused at once on a FAT disk, and starts quickly on exFAT', async t => {
   const pieceLength = 4 << 20
   const torrent = makeTorrent('Huge', [{ path: 'film.bin', length: 4.5e9 }], { pieceLength, single: true, known: index => index < 40 })
-  await disk('FAT32', '6g', async dir => {
+  // A small one will do, because the answer comes before anything is written. macOS
+  // doesn't open a FAT image of 6 GB that was made like this.
+  await disk('FAT32', '1g', async dir => {
     const { engine, id } = await start(torrent, dir)
     const error = await until(() => row(engine, id).error, 'an answer', 5000)
     assert.equal(error, TEXT.big)
