@@ -24,6 +24,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      - run: node node_modules/electron/install.js # Otherwise Electron only comes at its first use.
       - run: node --test test/heavy-use.test.js test/engine.test.js test/reliability.test.js
         if: ${{ !cancelled() }}
       - run: |
