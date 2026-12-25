@@ -28,6 +28,14 @@ after(async () => { await app?.close(); await world?.close() })
 
 test('app 10. a download shows its speed, pauses, goes on, and never starts twice', { skip }, async () => {
   await app.add(slow, { wait: false })
+  await page.click('.row .name', 'Slow archive')
+  await page.wait('.row.open .file', 'two.bin')
+  const height = () => page.run('() => document.querySelector(".row.open .files").offsetTop')
+  const before = await height()
+  await until(async () => (await page.words('.row.open .speed-box')).join().includes('Fastest'), 'the graph')
+  assert.ok(Math.abs(await height() - before) < 10, 'the files stay where they are when the graph starts') // Opening moves them a little.
+  await page.click('.row.open .name', 'Slow archive')
+  await page.gone('.row.open')
   await until(async () => /Downloading, .* left, from 1 seeder .* of 6\.0 MB, \d+% .*KB\/s/.test((await app.row('Slow archive')).text), 'the whole line')
   assert.equal(await app.main(() => stage.badge), '1', 'the Dock counts it')
   await app.tool('Slow archive', 'Pause')
@@ -50,10 +58,11 @@ test('app 11. an open torrent shows its files, and unticked ones aren’t downlo
   await page.wait('.row.open .facts', 'Seeders 1 of 1')
   await page.picture('open-row')
   await page.click('.row.open .file .what', 'two.bin')
-  await until(async () => (await app.row('Slow archive')).text.includes('of 4.0 MB'), 'less to download')
+  // With the comma, because the line of one.bin ends with "of 4.0 MB" too.
+  await until(async () => (await app.row('Slow archive')).text.includes('of 4.0 MB,'), 'less to download')
   await until(async () => !await exists(path.join(app.downloads, 'Slow archive', 'two.bin')), 'nothing left of the other one')
   await page.click('.row.open .file .what', 'two.bin')
-  await until(async () => (await app.row('Slow archive')).text.includes('of 6.0 MB'), 'all of it again')
+  await until(async () => (await app.row('Slow archive')).text.includes('of 6.0 MB,'), 'all of it again')
   await app.is('Slow archive', 'done', 30_000)
   for (const [name, data] of Object.entries(slow.files)) assert.equal(sha(await fs.readFile(path.join(app.downloads, name))), sha(data), name)
 })
