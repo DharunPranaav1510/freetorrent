@@ -5,7 +5,10 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const ROOM = 3_000_000_000 // The app is made in a temporary folder, copied and then packed.
+// The app is made in a temporary folder, copied and then packed. One for every
+// Mac is made twice first, and then joined.
+const ROOM = 3_000_000_000
+const ROOM_FOR_BOTH = 6_000_000_000
 
 /** Something the person can fix. Shown without a stack of code lines. */
 export class Stop extends Error {}
@@ -48,7 +51,8 @@ export function findIdentity (output, wanted) {
 
 const works = (command, args) => spawnSync(command, args, { stdio: 'ignore' }).status === 0
 
-export function checkComputer (root, apple) {
+export function checkComputer (root, apple, both = false) {
+  const room = both ? ROOM_FOR_BOTH : ROOM
   const { engines } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
   const need = engines.node.replace(/[^\d.]/g, '')
   if (!atLeast(process.version, need)) {
@@ -58,8 +62,8 @@ export function checkComputer (root, apple) {
     throw new Stop('The parts Undertow is made from are missing. Run this first: npm install')
   }
   const { bavail, bsize } = fs.statfsSync(root)
-  if (bavail * bsize < ROOM) {
-    throw new Stop(`There is only ${(bavail * bsize / 1e9).toFixed(1)} GB free, and making the app needs about ${ROOM / 1e9} GB for a moment. Free up some space, for example by emptying the Trash, and try again.`)
+  if (bavail * bsize < room) {
+    throw new Stop(`There is only ${(bavail * bsize / 1e9).toFixed(1)} GB free, and making the app needs about ${room / 1e9} GB for a moment. Free up some space, for example by emptying the Trash, and try again.`)
   }
   if (process.platform !== 'darwin') {
     if (apple) throw new Stop('Signing with a Developer ID only works on a Mac.')

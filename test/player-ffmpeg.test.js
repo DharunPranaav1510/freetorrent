@@ -245,6 +245,14 @@ test('a part can be kept without changing it', async () => {
   assert.deepEqual([part.videos[0].codec, part.audios[0].codec], ['h264', 'pcm_s24le'])
 })
 
+test('the processor takes over when the chip can’t make the picture', { skip: process.platform === 'darwin' && 'a Mac has the chip' }, async () => {
+  const { item } = await look('film.mkv')
+  const { body, encoder } = await videoStream(at('film.mkv'), item.videos[0], { at: 0, copy: false, chip: true, begin: item.start })
+  assert.equal(encoder, 'libx264')
+  assert.ok((await body.getReader().read()).value.length > 0)
+  stopStreams()
+})
+
 test('FFmpeg stops when it is no longer needed', async () => {
   const { item } = await look('film.mkv')
   const slow = { at: 0, copy: false, chip: false, begin: item.start }

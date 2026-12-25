@@ -19,7 +19,7 @@ const COLUMNS = [
   'leechers',
   'known_seeders', // Rounded, from the tracker.
   'known_leechers',
-  'sending', // no while the home Wi-Fi rule stops it.
+  'sending', // no while the home network rule stops it.
   'size_mb', // Rounded to two digits.
   'files', // Rounded to two digits.
   'piece_kb',

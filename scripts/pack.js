@@ -67,27 +67,66 @@ export function plistProblems (info, { version, build, notice }) {
 }
 
 /** The packager writes a digest of app.asar into Electron, but only on a Mac. */
-async function checkDigest (bundle) {
+async function checkDigest (bundle, chips) {
   const file = await fs.readFile(path.join(bundle, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Electron Framework'))
   const mark = 'AGbevlPCksUGKNL8TSn7wGmJEuJsXb2A'
-  const at = file.indexOf(mark)
-  if (at === -1 || file[at + mark.length] !== 1) throw new Error('The check on app.asar wasn’t written into Electron.')
+  const found = []
+  for (let at = file.indexOf(mark); at !== -1; at = file.indexOf(mark, at + 1)) found.push(file[at + mark.length] === 1)
+  // An app for both kinds of Mac has two copies of Electron in one file.
+  if (found.length < chips || !found.every(Boolean)) throw new Error('The check on app.asar wasn’t written into Electron.')
+}
+
+const CHIPS = { 0x0100000c: 'arm64', 0x01000007: 'x64' }
+
+/** Which chips a Mac program is for, from its first bytes. Null for other files. */
+export function chipsOf (head) {
+  if (head.length < 8) return null
+  const magic = head.readUInt32BE(0)
+  if (magic === 0xcffaedfe) return [CHIPS[head.readUInt32LE(4)]]
+  // Java files begin the same way, but with a far higher number after it.
+  const count = head.readUInt32BE(4)
+  if (magic !== 0xcafebabe || !count || count > 8) return null
+  return Array.from({ length: count }, (_, i) => CHIPS[head.readUInt32BE(8 + i * 20)]).sort()
+}
+
+/** One program for the wrong chip, deep inside, would only fail on someone else's Mac. */
+async function checkChips (bundle, chips) {
+  const wanted = [...chips].sort().join()
+  const all = await fs.readdir(bundle, { recursive: true, withFileTypes: true })
+  let programs = 0
+  for (const entry of all) {
+    if (!entry.isFile()) continue
+    const file = path.join(entry.parentPath, entry.name)
+    const handle = await fs.open(file)
+    const head = Buffer.alloc(200)
+    const { bytesRead } = await handle.read(head, 0, head.length, 0).finally(() => handle.close())
+    const found = chipsOf(head.subarray(0, bytesRead))
+    if (!found) continue
+    programs++
+    if (found.join() !== wanted) throw new Error(`${path.relative(bundle, file)} is for ${found.join(' and ')}, not ${chips.join(' and ')}.`)
+  }
+  if (!programs) throw new Error('There are no programs in the app.')
 }
 
 // ---------------------------------------------------------------------------
 // ffmpeg, for the media player
 
 const TOOLS = ['ffmpeg', 'ffprobe']
+// Formats the Mac may not know by itself. Without a name here, Finder wouldn't
+// offer Undertow for them.
 const MEDIA = [
-  ['org.matroska.mkv', 'Matroska film', 'public.movie', 'mkv'],
-  ['org.webmproject.webm', 'WebM film', 'public.movie', 'webm'],
-  ['org.xiph.flac', 'FLAC audio', 'public.audio', 'flac']
+  ['org.matroska.mkv', 'Matroska film', 'public.movie', ['mkv', 'mk3d']],
+  ['org.matroska.mka', 'Matroska audio', 'public.audio', ['mka']],
+  ['org.webmproject.webm', 'WebM film', 'public.movie', ['webm']],
+  ['org.xiph.flac', 'FLAC audio', 'public.audio', ['flac']],
+  ['in.dharun.undertow.film', 'Film', 'public.movie', ['divx', 'wmv', 'asf', 'vob', 'flv', 'f4v', 'ogv', 'ogm', 'rm', 'rmvb', 'mxf', 'nut', 'wtv', 'y4m', 'h264', 'h265', 'hevc', 'ivf']],
+  ['in.dharun.undertow.audio', 'Audio', 'public.audio', ['ogg', 'oga', 'opus', 'spx', 'w64', 'wma', 'ape', 'wv', 'tta', 'tak', 'mpc', 'dts', 'dtshd', 'thd', 'dsf', 'dff', 'ra']],
+  ['in.dharun.undertow.playlist', 'Playlist', 'public.data', ['xspf']]
 ]
 
-async function videoTools (root, target) {
+async function videoTools (root, chip) {
   const script = path.join(root, 'scripts', 'get-ffmpeg.js')
-  if (!existsSync(script) || target !== 'darwin-arm64') return null
-  const dir = path.join(root, 'vendor', 'ffmpeg', target)
+  const dir = path.join(root, 'vendor', 'ffmpeg', `darwin-${chip}`)
   const files = async () => {
     const names = await fs.readdir(dir).catch(() => [])
     const licences = names.filter(name => /licen[cs]e|copying|\.txt$/i.test(name))
@@ -95,7 +134,7 @@ async function videoTools (root, target) {
   }
   // It checks the version itself, and does nothing when that is right.
   try {
-    execFileSync(process.execPath, [script], { cwd: root, stdio: 'inherit' })
+    execFileSync(process.execPath, [script, chip], { cwd: root, stdio: 'inherit' })
   } catch {
     throw new Stop('The video tools (ffmpeg) couldn’t be downloaded. Check your internet connection and try again.')
   }
@@ -104,14 +143,32 @@ async function videoTools (root, target) {
   return { dir, names }
 }
 
+/** Puts ffmpeg into the app. For two kinds of Mac, both copies go into one file,
+ *  and macOS picks the right one. */
+async function addVideoTools (tools, to) {
+  await fs.mkdir(to)
+  for (const name of tools[0].names) {
+    const from = tools.map(({ dir }) => path.join(dir, name))
+    const file = path.join(to, name)
+    const program = TOOLS.includes(name)
+    if (program && from.length > 1) execFileSync('lipo', ['-create', ...from, '-output', file])
+    else await fs.copyFile(from[0], file)
+    await fs.chmod(file, program ? 0o755 : 0o644)
+  }
+}
+
 // ---------------------------------------------------------------------------
 
-/** Makes the unsigned app. Returns the folder and the app's Resources folder. */
+/** Makes the unsigned app, for the chip `arch`: arm64, x64, or universal for both.
+ *  Returns the folder and the app's Resources folder. */
 export async function pack (root, { platform = 'darwin', arch = 'arm64', out = path.join(root, 'dist') } = {}) {
   const about = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
   const build = buildNumber(root, about.version)
   const notice = copyright(about.author)
-  const tools = await videoTools(root, `${platform}-${arch}`)
+  const mac = platform === 'darwin'
+  const chips = arch === 'universal' ? ['arm64', 'x64'] : [arch]
+  const tools = []
+  if (mac && existsSync(path.join(root, 'scripts', 'get-ffmpeg.js'))) for (const chip of chips) tools.push(await videoTools(root, chip))
 
   console.log('Putting Undertow together…')
   const [folder] = await packager({
@@ -149,13 +206,13 @@ export async function pack (root, { platform = 'darwin', arch = 'arm64', out = p
         CFBundleTypeName: 'Film or music',
         CFBundleTypeRole: 'Viewer',
         LSHandlerRank: 'Alternate',
-        LSItemContentTypes: ['public.movie', 'public.audio', ...MEDIA.map(([id]) => id)]
+        LSItemContentTypes: ['public.audiovisual-content', 'public.movie', 'public.audio', 'public.m3u-playlist', 'public.pls-playlist', ...MEDIA.map(([id]) => id)]
       }],
-      UTImportedTypeDeclarations: [...MEDIA.map(([id, name, kind, extension]) => ({
+      UTImportedTypeDeclarations: [...MEDIA.map(([id, name, kind, extensions]) => ({
         UTTypeIdentifier: id,
         UTTypeDescription: name,
         UTTypeConformsTo: [kind],
-        UTTypeTagSpecification: { 'public.filename-extension': [extension] }
+        UTTypeTagSpecification: { 'public.filename-extension': extensions }
       })), {
         UTTypeIdentifier: 'org.bittorrent.torrent',
         UTTypeDescription: 'Torrent file',
@@ -168,18 +225,10 @@ export async function pack (root, { platform = 'darwin', arch = 'arm64', out = p
     }
   })
 
-  const mac = platform === 'darwin'
   const bundle = mac ? path.join(folder, 'Undertow.app') : folder
   const resources = mac ? path.join(bundle, 'Contents', 'Resources') : path.join(folder, 'resources')
 
-  if (tools) {
-    const to = path.join(resources, 'ffmpeg')
-    await fs.mkdir(to)
-    for (const name of tools.names) {
-      await fs.copyFile(path.join(tools.dir, name), path.join(to, name))
-      await fs.chmod(path.join(to, name), TOOLS.includes(name) ? 0o755 : 0o644)
-    }
-  }
+  if (tools.length) await addVideoTools(tools, path.join(resources, 'ffmpeg'))
 
   const ours = Object.entries(about.dependencies).filter(([, from]) => from.startsWith('file:')).map(([name]) => name)
   const { text, missing } = await notices(root, listPackage(path.join(resources, 'app.asar')), ours)
@@ -201,7 +250,8 @@ export async function pack (root, { platform = 'darwin', arch = 'arm64', out = p
     const info = plist.parse(await fs.readFile(path.join(bundle, 'Contents', 'Info.plist'), 'utf8'))
     const wrong = plistProblems(info, { version: about.version, build, notice })
     if (wrong.length) throw new Error(`Info.plist isn’t right: ${wrong.join('; ')}`)
-    if (process.platform === 'darwin') await checkDigest(bundle)
+    await checkChips(bundle, chips)
+    if (process.platform === 'darwin') await checkDigest(bundle, chips.length)
   }
-  return { bundle, resources, version: about.version, build, tools: tools ? TOOLS.map(name => path.join(resources, 'ffmpeg', name)) : [] }
+  return { bundle, resources, version: about.version, build, tools: tools.length ? TOOLS.map(name => path.join(resources, 'ffmpeg', name)) : [] }
 }

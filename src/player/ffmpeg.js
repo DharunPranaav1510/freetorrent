@@ -261,7 +261,7 @@ export async function videoStream (file, video, { format = '', ...choice }, sign
     return await go()
   } catch (err) {
     const copied = choice.copy && !choice.deinterlace && (choice.burn ?? null) === null
-    if (signal?.aborted || copied || !MAC || choice.hdr) throw err
+    if (signal?.aborted || copied || !(choice.chip ?? MAC) || choice.hdr) throw err
     return go({ chip: false })
   }
 }

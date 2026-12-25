@@ -7,6 +7,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AppError, canRun, forPage, fromEngine, isId, isIndex, isIndexes, isText, pageSettings } from './guard.js'
+import { defaultApps, FORMATS } from './default-app.js'
 import { addresses, currentNetwork } from './network.js'
 import { oneDrives, putInOneDrive, wakeOneDrive } from './onedrive.js'
 import { firstFilm, isList } from './player/describe.js'
@@ -126,7 +127,7 @@ const engine = {
 }
 
 // ---------------------------------------------------------------------------
-// Where the Mac is: which Wi-Fi, and whether it is plugged in
+// Where the Mac is: which network, and whether it is plugged in
 
 const place = {
   network: null,
@@ -397,7 +398,7 @@ const commands = {
   },
   async setHome () {
     const home = await place.look()
-    if (!home) throw new AppError('Undertow can’t tell which Wi-Fi this is. Connect to your home Wi-Fi and try again.')
+    if (!home) throw new AppError('Undertow can’t tell which network this is. Connect to your home network and try again.')
     return engine.call('setSettings', { home })
   },
   async logInfo () {
@@ -467,8 +468,16 @@ const commands = {
   },
   chooseTorrent () { return chooseTorrent() },
   opensMagnets () { return app.isDefaultProtocolClient('magnet') },
-  openMagnets () { return app.setAsDefaultProtocolClient('magnet') }
+  openMagnets () { return app.setAsDefaultProtocolClient('magnet') },
+  mediaApps () { return ownBundle() && defaultApps(ownBundle()) },
+  openMediaType (format) {
+    check(ownBundle() && FORMATS.some(({ id }) => id === format))
+    return defaultApps(ownBundle(), format)
+  }
 }
+
+/** Where the built Mac app is, or null when there isn't one, as with npm start. */
+const ownBundle = () => process.platform === 'darwin' && app.isPackaged ? path.resolve(process.execPath, '..', '..', '..') : null
 
 /** Asked here rather than in the page, so nothing in the page can skip it. */
 async function sureToOpen (file) {
@@ -646,6 +655,28 @@ function buildMenu () {
 // ---------------------------------------------------------------------------
 // Starting and quitting
 
+/** Opened from its disk image, or from where it was downloaded, macOS runs the
+ *  app from a place that goes away again. Then links and films can't open it. */
+function moveToApplications () {
+  if (process.platform !== 'darwin' || !app.isPackaged || !/^\/Volumes\/|\/AppTranslocation\//.test(process.execPath)) return false
+  const answer = dialog.showMessageBoxSync({
+    type: 'question',
+    message: 'Move Undertow to Applications?',
+    detail: 'It isn’t installed yet. From Applications it can open links and films, and stays when you eject the disk image.',
+    buttons: ['Move to Applications', 'Not now'],
+    defaultId: 0,
+    cancelId: 1
+  })
+  if (answer !== 0) return false
+  try {
+    if (app.moveToApplicationsFolder()) return true
+  } catch (err) {
+    console.log(`Couldn’t move to Applications: ${err.message}`)
+  }
+  dialog.showErrorBox('Couldn’t move Undertow', 'Drag it to the Applications folder yourself, then open it from there.')
+  return false
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.exit()
 } else {
@@ -687,6 +718,7 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(() => {
+    if (moveToApplications()) return // It opens again from there.
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => app.quit())
     lockDown()
     registerPlayer()
@@ -696,7 +728,9 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu()
     engine.start()
     place.start()
-    openWindow()
+    // Opened with a film from Finder, so only the player shows. A click on
+    // Undertow in the Dock brings up the list.
+    if (!gathered.length) openWindow()
     openArguments(process.argv.slice(1))
   }).catch(err => {
     console.log(`Couldn’t start: ${err?.stack || err}`)
