@@ -1,7 +1,7 @@
 // What floats over the film: the title, the control bar, the messages and the
 // right-click menu. It hides when nothing happens while a film plays.
 
-import { button, dialogOpen, h, icon, play, pop, setText, showDialog, showMenu } from '/ui/kit.js'
+import { askDialog, dialogOpen, h, icon, play, pop, setText, showMenu } from '/ui/kit.js'
 import { LOOPS, SPEEDS, ask } from './deck.js'
 import { clock, percent, readClock, times, titleOf, trackName } from './format-time.js'
 import { playIcon } from './icons.js'
@@ -28,13 +28,13 @@ export function range ({ label, min, max, step, show, input, change, class: name
 }
 
 /** A round button on glass. Says its name when the pointer rests on it. */
-export function key (glyph, label, run, props = {}, pixels = 18) {
-  return h('button', { type: 'button', title: label, 'aria-label': label, onclick: run, ...props, class: `key ${props.class ?? ''}` }, icon(glyph, pixels, 1.5))
+export function key (glyph, label, run, props = {}, pixels = 16) {
+  return h('button', { type: 'button', title: label, 'aria-label': label, onclick: run, ...props, class: `key ${props.class ?? ''}` }, icon(glyph, pixels))
 }
 
-function setGlyph (el, glyph, pixels = 18, weight = 1.5) {
+function setGlyph (el, glyph) {
   if (el.dataset.glyph === glyph) return
-  const fresh = icon(glyph, pixels, weight)
+  const fresh = icon(glyph)
   el.querySelector('svg').replaceWith(fresh)
   if (el.dataset.glyph) pop(fresh)
   el.dataset.glyph = glyph
@@ -42,14 +42,14 @@ function setGlyph (el, glyph, pixels = 18, weight = 1.5) {
 
 const setLabel = (el, text) => { el.title = text; el.setAttribute('aria-label', text) }
 
-/** Opens a menu above a button instead of at the pointer. */
-function menuAbove (el, label, choices) {
+/** Opens a menu above a button instead of at the pointer. `under` is what it stays clear of. */
+export function menuAbove (el, label, choices, under = el) {
   const box = el.getBoundingClientRect()
   showMenu({ clientX: box.left, clientY: box.top, preventDefault () {} }, label, choices)
   const menu = document.querySelector('.menu')
   menu.classList.add('from-below')
   menu.style.left = `${Math.min(innerWidth - menu.offsetWidth - 8, Math.max(8, box.left + box.width / 2 - menu.offsetWidth / 2))}px`
-  menu.style.top = `${Math.max(8, document.querySelector('.dock').getBoundingClientRect().top - menu.offsetHeight - 8)}px`
+  menu.style.top = `${Math.max(8, under.getBoundingClientRect().top - menu.offsetHeight - 8)}px`
 }
 const ticked = (on, label, run) => ({ icon: on ? 'tick' : 'blank', label, run })
 
@@ -60,11 +60,11 @@ export function buildControls (deck, drawer) {
   // Top --------------------------------------------------------------------
   const title = h('h2', { class: 'cut' })
   const under = h('p', { class: 'cut' })
-  const snapshot = key('camera', 'Save a snapshot', act('snapshot'), {}, 17)
+  const snapshot = key('camera', 'Save a snapshot', act('snapshot'))
   const recordTime = h('span', { class: 'record-time', hidden: true })
-  const record = key('record', 'Record a part', act('record'), { class: 'record', 'aria-pressed': 'false' }, 17)
+  const record = key('record', 'Record a part', act('record'), { class: 'record', 'aria-pressed': 'false' })
   record.append(recordTime)
-  const pin = key('pin', 'Stay on top', act('onTop'), { 'aria-pressed': 'false' }, 17)
+  const pin = key('pin', 'Stay on top', act('onTop'), { 'aria-pressed': 'false' })
   const extras = h('div', { class: 'extras glass' }, snapshot, record, pin)
   $('top').append(h('div', { class: 'title glass' }, title, under), extras)
 
@@ -89,7 +89,7 @@ export function buildControls (deck, drawer) {
   const speed = h('button', { type: 'button', class: 'key words', title: 'Speed', onclick: () => menuAbove(speed, 'Speed', [
     ...SPEEDS.map(rate => ticked(rate === deck.rate, times(rate), () => deck.setSpeed(rate))).reverse(),
     null, { icon: 'tune', label: 'Finer steps', run: () => drawer.open('playback') }
-  ]) })
+  ], dock) })
   const words = key('subtitles', 'Subtitles and sound tracks', () => {
     const { item } = deck
     menuAbove(words, 'Subtitles and sound tracks', [
@@ -99,7 +99,7 @@ export function buildControls (deck, drawer) {
       null,
       { icon: 'plus', label: 'Add a subtitle file', run: act('addSubtitles') },
       { icon: 'tune', label: 'Subtitle settings', run: () => drawer.open('subtitles') }
-    ])
+    ], dock)
   }, { class: 'words-key' })
   const settings = key('tune', 'Sound, picture and more', () => drawer.toggle(deck.music ? 'sound' : drawer.last), { 'aria-expanded': 'false' })
   const list = key('list', 'Playlist', () => drawer.toggle('playlist'), { 'aria-expanded': 'false' })
@@ -205,8 +205,8 @@ export function buildControls (deck, drawer) {
     if (bar && before) { // The same message with another number: its bar glides on.
       before.parentElement.getAnimations().forEach(old => old.cancel())
       setText(say.querySelector('.cut'), text)
-      say.querySelector('svg').replaceWith(icon(glyph, 17, 1.6))
-    } else say.replaceChildren(h('div', { class: 'glass' }, glyph ? icon(glyph, 17, 1.6) : null, h('span', { class: 'cut' }, text), bar))
+      say.querySelector('svg').replaceWith(icon(glyph))
+    } else say.replaceChildren(h('div', { class: 'glass' }, glyph ? icon(glyph) : null, h('span', { class: 'cut' }, text), bar))
     if (fresh) play(say.firstElementChild, { opacity: [0, 1], transform: ['translateY(-8px) scale(0.96)', 'none'] }, { duration: 200 })
     saying = setTimeout(async () => {
       const old = say.firstElementChild
@@ -333,23 +333,17 @@ export function buildControls (deck, drawer) {
 }
 
 export function askTime (deck) {
-  return showDialog('goto', close => {
-    const problem = h('p', { class: 'hint', role: 'status' }, 'Such as 1:30 or 1:02:03')
-    const field = h('input', { type: 'text', value: clock(deck.at, deck.duration), autocomplete: 'off', spellcheck: false, 'aria-label': 'Time' })
-    const send = event => {
-      event.preventDefault()
-      const at = readClock(field.value)
-      if (at === null || at > deck.duration) {
-        problem.textContent = at === null ? 'Write a time such as 1:30' : `This ends at ${clock(deck.duration)}`
-        field.classList.add('wrong')
-        return play(field, { transform: ['none', 'translateX(-5px)', 'translateX(5px)', 'none'] }, { duration: 220 })
-      }
-      close()
+  return askDialog({
+    title: 'Go to a time',
+    hint: 'Such as 1:30 or 1:02:03',
+    label: 'Time',
+    value: clock(deck.at, deck.duration),
+    go: 'Go',
+    send: text => {
+      const at = readClock(text)
+      if (at === null) throw new Error('That isn’t a time. Write it as 1:30 or 1:02:03.')
+      if (at > deck.duration) throw new Error(`This ends at ${clock(deck.duration)}. Choose an earlier time.`)
       deck.go(at)
     }
-    queueMicrotask(() => field.select())
-    return [h('form', { onsubmit: send },
-      h('div', { class: 'dialog-body' }, h('h2', {}, 'Go to a time'), h('label', { class: 'field' }, field), problem),
-      h('div', { class: 'dialog-foot' }, h('span', { class: 'push' }), button('Cancel', { onclick: () => close() }), h('button', { type: 'submit', class: 'button main' }, 'Go')))]
   })
 }

@@ -54,7 +54,7 @@ test('20. every status has its own words', () => {
   assert.equal(say('sharing'), 'Sharing with 1 leecher, sent back 340 MB of 821 MB')
   assert.equal(say('sharing', { swarm: null, goal: null }), 'Ready to share, sent back 340 MB')
   assert.equal(say('error'), 'Oh no.')
-  assert.equal(say('done', { held: 'power' }), 'Downloaded. Shares when your Mac is plugged in')
+  assert.equal(say('done', { held: 'power' }), 'Downloaded. Shares when your Mac is plugged in.')
   const all = ['finding', 'checking', 'queued', 'looking', 'downloading', 'sharing', 'paused', 'done', 'error', 'kept', 'part', 'away'].map(name => say(name, { dir: '/Users/me/Downloads' }))
   assert.equal(new Set(all.filter(Boolean)).size, 12)
   assert.equal(status({ status: 'kept', dir: '/Users/me/Downloads' }, '/Users/me'), 'Saved in ~/Downloads')

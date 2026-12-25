@@ -78,7 +78,7 @@ export class Deck extends EventTarget {
 
   /** A short message over the film. `level` draws a small bar, from 0 to 1. */
   say (text, icon, level) { this.emit('say', { text, icon, level }) }
-  problem (err) { return alertBox('That didn’t work', err.message) }
+  problem (err) { return alertBox('Couldn’t do that', err.message) }
 
   #watch () {
     const { video, source } = this
@@ -102,7 +102,7 @@ export class Deck extends EventTarget {
       if (!detail.fatal) return this.say(detail.message, 'warn')
       this.waiting = false
       state()
-      alertBox('This can’t be played', detail.message)
+      alertBox('Couldn’t play that', detail.message)
     })
     // Colours glide, so this comes many times a second for a while.
     this.tint.addEventListener('change', ({ detail }) => {
@@ -171,7 +171,7 @@ export class Deck extends EventTarget {
     this.list.add(items)
     this.emit('list')
     if (first && items.length) return this.open(items[0].id)
-    this.say(items.length === 1 ? `Added ${titleOf(items[0])}` : `Added ${items.length} files`, 'plus')
+    this.say(items.length === 1 ? `Added ${titleOf(items[0])}` : `Added ${items.length.toLocaleString('en-US')} files`, 'plus')
   }
 
   async open (id, { at, play = true } = {}) {
@@ -205,7 +205,7 @@ export class Deck extends EventTarget {
       this.picture.layout()
       if (resume) this.emit('resumed', resume)
     } catch (err) {
-      if (this.item === item && err.name !== 'AbortError') alertBox('This can’t be played', err.message)
+      if (this.item === item && err.name !== 'AbortError') alertBox('Couldn’t play that', err.message)
     }
     this.waiting = false
     this.emit('state')

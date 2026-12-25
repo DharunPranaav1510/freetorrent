@@ -117,9 +117,10 @@ async function open (...args) {
 }
 
 /** Answers "Undertow would like to access the microphone" with no. macOS asks
- *  that where one device both plays and records, as on GitHub's Intel Macs. */
+ *  that where one device both plays and records, as on GitHub's Intel Macs. The
+ *  answer takes ten seconds, because the film once got stuck after a slow one. */
 const refuse = () => {
-  const { status } = spawnSync('osascript', ['-e', 'tell application "System Events" to click (first button of window 1 of process "UserNotificationCenter" whose name starts with "Don")'], { stdio: 'ignore', timeout: 10_000 })
+  const { status } = spawnSync('osascript', ['-e', 'tell application "System Events"', '-e', 'set no to first button of window 1 of process "UserNotificationCenter" whose name starts with "Don"', '-e', 'delay 10', '-e', 'click no', '-e', 'end tell'], { stdio: 'ignore', timeout: 30_000 })
   if (status === 0) console.log('  macOS asked for the microphone, and the answer was no')
 }
 

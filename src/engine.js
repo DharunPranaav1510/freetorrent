@@ -12,6 +12,7 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import './quick-keys.js'
 import WebTorrent from 'webtorrent'
 import parseTorrent from 'parse-torrent'
 import FSChunkStore from 'fs-chunk-store'
@@ -23,6 +24,8 @@ import { addWebSeeds } from './web-seed.js'
 const CELLS = 96
 const SAVE_EVERY = 30_000
 const MEASURE_EVERY = 200
+const HURRY_FOR = 15_000 // Milliseconds.
+const HURRY_MOST = 4_000_000 // Bytes.
 const PEERS_EACH = 100 // Connections for each torrent. WebTorrent's own default is 55.
 const PEERS_ALL = 1000 // A Mac lets one app have only so many connections and files open.
 const PEERS_KNOWN = 200 // Addresses remembered for each torrent, the best ones last.
@@ -634,6 +637,21 @@ function measure (rec, torrent) {
 
 // ---------------------------------------------------------------------------
 
+/** WebTorrent asks for as much at once as someone sent per second lately. That is
+ *  an average over 5 seconds, so with people who answer slowly it takes long to
+ *  get going. In the first seconds, whatever arrived counts in full: each answer
+ *  then asks for twice as much as the last, and a slow person still gets little. */
+export function hurry (wire) {
+  const speed = wire.downloadSpeed
+  const until = performance.now() + HURRY_FOR
+  wire.downloadSpeed = bytes => {
+    const real = speed(bytes)
+    if (performance.now() < until) return Math.max(real, Math.min(wire.downloaded, HURRY_MOST))
+    wire.downloadSpeed = speed
+    return real
+  }
+}
+
 export class Engine extends EventEmitter {
   constructor ({ home, defaultDir, client = {}, about }) {
     super()
@@ -651,6 +669,8 @@ export class Engine extends EventEmitter {
     this.closing = false
     this.saving = null
     this.saveAgain = null
+    this.saved = '' // A checksum of what state.json holds.
+    this.nextSave = 0 // Not before this, so that saving takes a tenth of the time at most.
     this.placing = Promise.resolve()
     this.looks = LOOKS
     this.lookers = new Set() // One for each live torrent. They look for people at once.
@@ -684,6 +704,7 @@ export class Engine extends EventEmitter {
     clearTimeout(this.reconnectTimer)
     this.cancelPreview()
     await Promise.all(this.records.map(rec => this._reconcile(rec)))
+    this.saved = '' // The last save is always written, whatever happened to the file.
     await this.save()
     const client = this.client
     this.client = null
@@ -775,6 +796,10 @@ export class Engine extends EventEmitter {
   }
 
   async _write () {
+    // With a thousand torrents starting or stopping, one save has to do for many.
+    const early = this.nextSave - performance.now()
+    if (early > 0) await new Promise(resolve => setTimeout(resolve, early))
+    const begun = performance.now()
     const records = this.records.map(rec => {
       const torrent = rec.rt.run?.torrent
       if (torrent?.ready && torrent.bitfield) rec.bits = Buffer.from(torrent.bitfield.buffer)
@@ -782,7 +807,13 @@ export class Engine extends EventEmitter {
       return { ...saved, bits: bits ? Buffer.from(bits).toString('base64') : null }
     })
     const data = JSON.stringify({ version: 1, settings: this.settings, records })
+    // Usually nothing is new since half a minute ago, and writing wakes the disk.
+    const sum = createHash('sha1').update(data).digest('hex')
+    const now = performance.now()
+    this.nextSave = now + Math.min(500, 10 * (now - begun))
+    if (sum === this.saved) return
     await writeWhole(this.stateFile, data)
+    this.saved = sum
   }
 
   _changed () {
@@ -1228,9 +1259,18 @@ export class Engine extends EventEmitter {
       rec.rt.on = Boolean(on)
       if (on) running++
       rec.rt.measured = null
-      this._reconcile(rec).catch(err => this._logFor(rec, err))
+      // Every start and finish comes through here, so with hundreds of torrents
+      // only the few that something changes for may cost anything.
+      if (!this._settled(rec)) this._reconcile(rec).catch(err => this._logFor(rec, err))
     }
     if (this.client) this.client.maxConns = Math.max(8, Math.min(PEERS_EACH, Math.floor(PEERS_ALL / running)))
+    queueMicrotask(() => this.emit('change')) // After the caller has finished what it was changing.
+  }
+
+  /** True if a torrent is already doing what is wanted. */
+  _settled ({ rt }) {
+    if (rt.loop || rt.restart || Boolean(rt.run) !== rt.on) return false
+    return !rt.run?.stop.signal.aborted
   }
 
   /** Brings one torrent in line with what is wanted. Only one of these loops
@@ -1342,6 +1382,9 @@ export class Engine extends EventEmitter {
         bitfield: bits || undefined
       })
       keepPrivate(torrent)
+      // WebTorrent would still read a piece of every file. The size and the time of
+      // each one are the same as when we last let go of it, so there is no need.
+      if (bits) torrent._verifyPiecesUsingBitfield = done => queueMicrotask(done)
       waitForDisk(torrent)
       fillPadding(torrent, rec.files, rec.pieceLength)
       this._reach(torrent, rt.peers, () => !rec.finished)
@@ -1402,7 +1445,9 @@ export class Engine extends EventEmitter {
       }
       this._guardWire(wire, rec.pieceCount)
       if (run.banned.has(wire.peerId)) return wire.destroy()
+      if (wire.type !== 'webSeed') hurry(wire)
       wire.on('piece', index => {
+        if (torrent.bitfield?.get(index)) return // Too late, someone else's was used.
         if (!run.givers.has(index)) run.givers.set(index, new Set())
         run.givers.get(index).add(wire.peerId)
       })

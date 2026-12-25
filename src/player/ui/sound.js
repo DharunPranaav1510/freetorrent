@@ -503,9 +503,14 @@ export class Sound extends EventTarget {
     this.graph.input.connect(counter)
   }
 
+  /** Tries again every second. Where one device both plays and records, macOS
+      asks about the microphone first, and a try made before the answer is lost. */
   async resume () {
     clearTimeout(this.resting)
-    if (this.context.state !== 'running') await this.context.resume()
+    clearTimeout(this.retry)
+    if (this.context.state === 'running') return
+    this.retry = setTimeout(() => { if (!this.video.paused) this.resume().catch(() => {}) }, 1000)
+    await this.context.resume()
   }
 
   restSoon () {
