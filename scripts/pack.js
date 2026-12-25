@@ -55,6 +55,7 @@ export function plistProblems (info, { version, build, notice }) {
   same('CFBundleShortVersionString', version)
   same('CFBundleVersion', build)
   same('NSHumanReadableCopyright', notice)
+  same('CFBundleIconName', 'Icon')
   same('LSMinimumSystemVersion', '13.0')
   same('LSFileQuarantineEnabled', true)
   if (!/^\d+\.\d+\.\d+$/.test(version)) wrong.push(`version ${version} must be three numbers, such as 1.2.0`)
@@ -190,7 +191,9 @@ export async function pack (root, { platform = 'darwin', arch = 'arm64', out = p
     ignore: LEAVE_OUT,
     protocols: [{ name: 'Magnet link', schemes: ['magnet'] }],
     extendHelperInfo: { LSFileQuarantineEnabled: true }, // The engine runs in a helper.
+    extraResource: path.join(root, 'assets', 'Assets.car'), // The icon in layers, for macOS 26 and newer.
     extendInfo: {
+      CFBundleIconName: 'Icon',
       LSMinimumSystemVersion: '13.0',
       // macOS checks downloaded files before opening them.
       LSFileQuarantineEnabled: true,

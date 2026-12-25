@@ -8,7 +8,7 @@ This page is the reason behind the look. The look itself lives in four places:
 |---|---|
 | `src/ui/theme.css` | Every colour, size, corner, shadow and speed, set once by name, and the shared parts made from them |
 | `src/ui/kit.js` | The functions that make those parts |
-| `design/kit/` | The UI kit: every name and part, when to use it, its code, and the whole app with sample torrents. Open it with `npm run kit` |
+| `design/kit/` | The UI kit: the logo, every name and part, when to use it, its code, the water, the whole app with sample torrents and the player with a sample film. Open it with `npm run kit` |
 | `test/design.test.js` | Fails if something strays: a colour without a name, teal, words that are hard to read, a gap in the dark theme |
 
 **Something new?** Look in the kit first. If a part is there, use it. If not, build it from the names in `theme.css`. If a second screen needs it too, move it to `kit.js` and `theme.css`, and add it to `design/kit/parts.js` (or `tokens.js` for a new name).
@@ -21,7 +21,16 @@ This page is the reason behind the look. The look itself lives in four places:
 - **Friendly.** Plain words. Nobody needs to know how torrents work.
 - **Careful.** Nothing is deleted, sent or replaced without asking.
 
-Its own shape is the **wave of upright cells**: in the icon, the piece map and the empty window. Use it for Undertow itself, not as decoration on other things.
+### The logo
+
+A **U that stands half under water**, cut in two by the wave that runs through it.
+
+- **The icon** is the U in white on orange, with the wave going on to both sides and deeper orange below it. It stands for the app: in the Dock, in Finder and in alerts. Its shape is Apple's for Mac icons. In the smallest sizes the U is a little larger, so it stays readable.
+- **The sign with the name** is the U in orange beside "Undertow", at the start of a window's top bar, once. The player shows it only while nothing is playing.
+- Always orange, or white on orange. Don't outline, tilt or stretch it, and don't add a shadow. At least 16 px high, with half its width free around it.
+- `LOGO` in `kit.js` is the original. After a change, `npx electron design/brand/make.js` draws every icon file again. `assets/icon.icns` goes into the app. `design/brand/Undertow.icon` has the same picture in layers, for Apple's Icon Composer. `design/brand/sign.svg` and `sign-white.svg` are for anything outside the app, such as a web page.
+
+The **wave of upright cells** is Undertow's own pattern: the piece map and the empty windows use it. Use it for Undertow itself, not as decoration on other things.
 
 ## Three rules
 
@@ -109,7 +118,7 @@ A button that can't be used yet is grey with grey words, whatever its colour is 
 - **Alerts** (remove, errors). Narrow and centred with the app icon and stacked buttons, like the Mac's own. Cancel is always the last one.
 - **Right-click menu.** The same actions as the row's buttons, plus "Copy magnet link". The chosen line is pale orange with dark orange words. There is only ever one, whether you use the pointer or the keys. From the keyboard it opens with Shift F10 or Control Return.
 - **Menu bar, Dock and notifications.** Drawn by macOS, so they keep the Mac's own look.
-- **Icon.** Five white columns forming a down arrow on orange, with faint cells above, like the piece map. The artwork is `assets/icon.svg`; `src/ui/icon.svg` is a copy for the dialogs.
+- **Icon.** See the logo, above. `src/ui/icon.svg` is a copy of `assets/icon.svg` for the dialogs.
 
 ## Movement
 
@@ -165,6 +174,7 @@ Write as you would speak to a friend who has never used a torrent.
 |---|---|
 | `h` | Makes an element. Text is always added as text, never as HTML |
 | `icon`, `ICONS` | An icon by name. 16 px, or 12 px next to words, with a 1.5 px line |
+| `logo`, `LOGO` | The orange sign, by height. Goes before the name, in something with `class="brand"` |
 | `button` | A button. Add `main`, `plain`, `small` or `danger` |
 | `showDialog` | A dialog. The promise ends with what was chosen |
 | `alertBox` | A short alert with one button |
@@ -212,7 +222,7 @@ Three rules on top of the others:
 - Main words stay `--ink`, second-level words `--soft`, errors `--bad`.
 - “Controls take the picture’s colours” in the panel, under Picture, switches it off. Then everything is orange.
 
-On the worst scene, a white film, words have at least 4.5 to 1 and controls 3 to 1. Check a new part on a white, a black and a busy film.
+On the worst scene, a white film, words have at least 4.5 to 1 and controls 3 to 1. Check a new part on a white, a black and a busy film. The kit has all three, under Player.
 
 ### Parts of the player
 
@@ -222,7 +232,7 @@ On the worst scene, a white film, words have at least 4.5 to 1 and controls 3 to
 - **Panel.** On the right, 344 px. The film gets smaller beside it, so all of it can still be seen. Under 760 px the panel lies over the film.
 - **Messages.** A pill at the top for something you just did, such as the volume. Things that were saved use the small messages at the bottom.
 - **Music.** The cover, the words, and the music drawn as Columns (the default), Drift, Wave, Meters or Halo. Columns and Drift run along the bottom of the whole window, behind the glass. In Halo the cover becomes a record. A song without a cover gets columns made from its name.
-- **Empty window.** The wave of columns, “Open files”, and recent files.
+- **Empty window.** The sign and the name at the top, the wave of columns, “Open files”, and recent files.
 
 ### Sizes
 

@@ -212,6 +212,10 @@ svg { display: block; flex: none; pointer-events: none; }
 .link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .link:active { color: var(--orange-hover); }
 
+/* The sign and the name, together at the start of a window's top bar. */
+.brand { display: flex; align-items: center; gap: var(--s2); font: var(--t-title); font-weight: 700; letter-spacing: var(--tight); }
+.logo { color: var(--orange); }
+
 /* Marks and speeds ------------------------------------------------------ */
 
 /* A round mark says what something is doing. */
@@ -322,6 +326,7 @@ dialog.alert { width: 288px; text-align: center; }
   border-radius: var(--r-control);
   background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23b84a00' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 4.5 2.5-2.5 2.5 2.5M3.5 7.5 6 10l2.5-2.5'/%3E%3C/svg%3E") right 8px center / 12px no-repeat;
 }
+.dark .select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ff9a52' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 4.5 2.5-2.5 2.5 2.5M3.5 7.5 6 10l2.5-2.5'/%3E%3C/svg%3E"); }
 
 .buttons { display: flex; gap: var(--s2); }
 .buttons .button { padding: 0 var(--s3); }

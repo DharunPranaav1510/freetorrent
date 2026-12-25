@@ -1770,7 +1770,8 @@ export class Engine extends EventEmitter {
     if (rec.paused) return 'paused'
     if (rec.finished && (rec.share === 'stopped' || this._held())) return 'done'
     const run = rec.rt.run
-    if (!run || !rec.rt.on) return rec.finished || rec.rt.on ? 'checking' : 'queued'
+    // Still being stopped, so what comes next hasn't begun.
+    if (!run || !rec.rt.on || run.stop.signal.aborted) return rec.finished || rec.rt.on ? 'checking' : 'queued'
     if (run.phase !== 'running') return run.phase
     if (rec.finished) return 'sharing'
     return run.torrent.numPeers ? 'downloading' : 'looking'

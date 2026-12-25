@@ -7,7 +7,7 @@ A torrent downloader for Mac: Electron with plain JavaScript, HTML and CSS. No U
 Read `DESIGN.md` first. In short:
 
 - Use the names in `src/ui/theme.css` for every colour, size, corner, shadow and transition. Never write a colour anywhere else.
-- Make elements with `src/ui/kit.js` (`h`, `button`, `icon`, `showDialog`, `alertBox`, `notice`, `showMenu`, `toast`, `play`). Don't make a second version of a part that exists: look in `design/kit/parts.js`.
+- Make elements with `src/ui/kit.js` (`h`, `button`, `icon`, `logo`, `showDialog`, `alertBox`, `notice`, `showMenu`, `toast`, `play`). Don't make a second version of a part that exists: look in `design/kit/parts.js`.
 - White does most of the work. Orange is only for the next step, what is chosen, and what is moving. At most one `main` button in a window or dialog. No teal or cyan.
 - Colour goes in shapes, words stay `--ink` or `--soft`. Small orange words use `--orange-ink`.
 - Keep it compact: 13 px text, 26 to 28 px controls, thin lines instead of cards. It must work at 620 by 420 px.

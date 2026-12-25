@@ -2,7 +2,7 @@
 // text, never as HTML.
 
 import { barLevel, connected, count, FILTERS, matches, percent, progress, ratio, sending, shortPath, size, source, speed, status } from './format.js'
-import { alertBox, BADGE, button, dialogOpen, h, icon, notice, play, pop, setText, showDialog, showMenu, toast, unfold } from './kit.js'
+import { alertBox, BADGE, button, dialogOpen, h, icon, logo, notice, play, pop, setText, showDialog, showMenu, toast, unfold } from './kit.js'
 import { startWave } from './wave.js'
 
 const $ = id => document.getElementById(id)
@@ -1057,6 +1057,7 @@ $('search').prepend(icon('look', 12))
 $('all').addEventListener('click', () => act($('all').textContent === 'Pause all' ? 'pauseAll' : 'resumeAll'))
 $('speeds').append(down, up)
 startWave($('wave'))
+$('brand').prepend(logo())
 $('add').prepend(icon('plus', 12))
 drop.querySelector('.mark').append(icon('down', 24, 1.6))
 $('add').addEventListener('click', () => command('add'))

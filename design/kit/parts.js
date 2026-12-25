@@ -1,7 +1,7 @@
 // Every shared part, when to use it, and how to make it. The kit page and the
 // design system page are both made from this list, so there is one place to add to.
 
-import { alertBox, button, h, icon, notice, showDialog, showMenu, toast } from '../../src/ui/kit.js'
+import { alertBox, button, h, icon, logo, notice, showDialog, showMenu, toast } from '../../src/ui/kit.js'
 
 /** The code of a part, as it should be written in the app. */
 export function codeOf (make) {
@@ -16,6 +16,14 @@ const part = (id, name, when, make) => ({ id, name, when, make })
 
 export const PARTS = [
   {
+    id: 'brand',
+    title: 'Sign and name',
+    words: 'At the start of the top bar, once in a window.',
+    parts: [
+      part('Brand', 'Sign and name', 'In the main window, and in the player while nothing is playing. A film is in charge once it plays.', () => h('h1', { class: 'brand' }, logo(), 'Undertow'))
+    ]
+  },
+  {
     id: 'buttons',
     title: 'Buttons',
     words: 'One orange button at most in any window or dialog: the thing most people came to do.',
@@ -27,6 +35,7 @@ export const PARTS = [
       part('SmallButton', 'Small', 'In a bar with other small things.', () => button('Pause all', { class: 'small' })),
       part('DisabledButton', 'Not yet possible', 'When something is missing. If the reason isn’t obvious, say it nearby.', () => button('Continue', { class: 'main', disabled: true })),
       part('IconButton', 'Icon button', 'For actions people repeat. Always has a title and a label for VoiceOver.', () => [
+        h('button', { type: 'button', class: 'tool', title: 'Play in Undertow', 'aria-label': 'Play in Undertow' }, icon('film')),
         h('button', { type: 'button', class: 'tool', title: 'Pause', 'aria-label': 'Pause' }, icon('pause')),
         h('button', { type: 'button', class: 'tool remove', title: 'Remove', 'aria-label': 'Remove' }, icon('remove'))
       ]),
@@ -75,18 +84,18 @@ export const PARTS = [
         ])
       })),
       part('Message', 'Small message', 'Good news that needs no answer. Never an error, because it goes away.', () => button('Show a message', {
-        onclick: () => toast('tick', 'debian-13-netinst.iso has finished', { label: 'Show', run: () => {} })
+        onclick: () => toast('tick', 'Finished: debian-13-netinst.iso', { label: 'Show', run: () => {} })
       })),
       part('Mark', 'Mark', 'A round mark says what something is doing. Colour and icon change together.', () => [
-        h('span', { class: 'mark', style: 'background: var(--peach); color: var(--orange)' }, icon('down', 16, 1.9)),
-        h('span', { class: 'mark', style: 'background: var(--good-tint); color: var(--good)' }, icon('tick', 16, 1.9)),
-        h('span', { class: 'mark', style: 'background: var(--wait-tint); color: var(--wait)' }, icon('look', 16, 1.9)),
-        h('span', { class: 'mark', style: 'background: var(--bad-tint); color: var(--bad)' }, icon('warn', 16, 1.9)),
-        h('span', { class: 'mark' }, icon('pause', 16, 1.9))
+        h('span', { class: 'mark', style: 'background: var(--peach); color: var(--orange)' }, icon('down')),
+        h('span', { class: 'mark', style: 'background: var(--good-tint); color: var(--good)' }, icon('tick')),
+        h('span', { class: 'mark', style: 'background: var(--wait-tint); color: var(--wait)' }, icon('look')),
+        h('span', { class: 'mark', style: 'background: var(--bad-tint); color: var(--bad)' }, icon('warn')),
+        h('span', { class: 'mark' }, icon('pause'))
       ]),
-      part('Speed', 'Speed', 'Orange down, grey up, dark numbers. Hidden at 1 KB/s or less.', () => [
-        h('span', { class: 'speed down' }, icon('down', 12, 2.2), '18.4 MB/s'),
-        h('span', { class: 'speed up' }, icon('up', 12, 2.2), '1.2 MB/s')
+      part('Speed', 'Speed', 'Orange down, grey up, dark numbers. Hidden at 1 KB/s or less. Its place stays the same width, so nothing beside it moves.', () => [
+        h('span', { class: 'speed down' }, icon('down', 12), '18.4 MB/s'),
+        h('span', { class: 'speed up' }, icon('up', 12), '1.2 MB/s')
       ])
     ]
   }
