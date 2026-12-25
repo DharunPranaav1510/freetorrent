@@ -78,7 +78,7 @@ for (const { id, title, words, parts } of PARTS) section(id, title, words, h('di
 
 section('movement', 'Movement', 'It answers something you did, or shows that something changed. Point at a line to see it.', ...groups(['motion']))
 
-const SCENES = [['list', 'Every status'], ['open', 'Open torrent'], ['empty', 'Empty window'], ['drop', 'Dropping a file'], ['add', 'Add'], ['wrong', 'Wrong link'], ['confirm', 'Confirm'], ['full', 'Not enough space'], ['remove', 'Remove'], ['settings', 'Settings']]
+const SCENES = [['list', 'Every status'], ['open', 'Open torrent'], ['empty', 'Empty window'], ['drop', 'Dropping a file'], ['add', 'Add'], ['wrong', 'Wrong link'], ['confirm', 'Confirm'], ['full', 'Not enough space'], ['remove', 'Remove'], ['kept', 'Downloaded'], ['settings', 'Settings']]
 let scene = 'list'
 const frame = h('iframe', { title: 'Undertow with sample torrents' })
 const stage = h('div', { class: 'stage' }, frame)

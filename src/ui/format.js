@@ -77,7 +77,7 @@ export function source (row) {
 }
 
 /** The left half of a row's line of text. */
-export function status (row) {
+export function status (row, home) {
   switch (row.status) {
     case 'finding': return 'Finding the file list'
     case 'checking': return 'Checking the files'
@@ -96,6 +96,9 @@ export function status (row) {
     case 'paused': return 'Paused'
     case 'done': return row.held ? `Downloaded. ${HELD[row.held]}` : 'Downloaded'
     case 'error': return row.error
+    case 'kept': return `Saved in ${shortPath(row.dir, home)}`
+    case 'part': return `Not finished. Saved in ${shortPath(row.dir, home)}`
+    case 'away': return `Can’t find ${shortPath(row.dir, home)}. If it’s on another disk, connect it`
     default: return ''
   }
 }
@@ -113,12 +116,14 @@ export function barLevel (row) {
   return row.size ? Math.min(1, row.have / row.size) : 0
 }
 
-/** The filters above the list. Every torrent is in "All" and in one other. */
+/** The filters above the list. Every torrent in it is in "All" and in one other.
+ *  "Downloaded" is a list of its own: removed torrents whose files are still here. */
 export const FILTERS = [
-  { id: 'all', label: 'All', none: 'No torrents.', has: () => true },
-  { id: 'downloading', label: 'Downloading', none: 'Nothing is downloading.', has: row => !row.finished && row.status !== 'paused' },
-  { id: 'finished', label: 'Finished', none: 'Nothing has finished yet.', has: row => row.finished && row.status !== 'paused' },
-  { id: 'paused', label: 'Paused', none: 'Nothing is paused.', has: row => row.status === 'paused' }
+  { id: 'all', label: 'All', none: 'No torrents.', has: row => !row.kept },
+  { id: 'downloading', label: 'Downloading', none: 'Nothing is downloading.', has: row => !row.kept && !row.finished && row.status !== 'paused' },
+  { id: 'finished', label: 'Finished', none: 'Nothing has finished yet.', has: row => !row.kept && row.finished && row.status !== 'paused' },
+  { id: 'paused', label: 'Paused', none: 'Nothing is paused.', has: row => row.status === 'paused' },
+  { id: 'kept', label: 'Downloaded', none: 'When you remove a torrent and keep its files, it moves here.', has: row => Boolean(row.kept) }
 ]
 
 /** Whether every word typed in the search field is somewhere in the name. */

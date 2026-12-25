@@ -575,7 +575,8 @@ export class Engine extends EventEmitter {
     this._connect()
     this.saveTimer = setInterval(() => { this.save(); this.downloadLog.flush() }, SAVE_EVERY)
     this.saveTimer.unref()
-    await Promise.all(this.records.map(rec => this._checkGone(rec)))
+    await Promise.all(this.records.map(rec => rec.kept ? null : this._checkGone(rec)))
+    await this.checkKept()
     this._schedule()
     return this
   }
@@ -712,6 +713,13 @@ export class Engine extends EventEmitter {
   _find (id) { return this.records.find(rec => rec.id === id) }
 
   _get (id) {
+    const rec = this._getAny(id)
+    if (rec.kept) throw new PlainError('notInList')
+    return rec
+  }
+
+  /** The same, but also one that was removed while its files stayed. */
+  _getAny (id) {
     const rec = this._find(id)
     if (!rec) throw new PlainError('notInList')
     return rec
@@ -737,6 +745,7 @@ export class Engine extends EventEmitter {
       throw new PlainError('badFile')
     }
     const key = source.infoHash
+    if (this._find(key)?.kept) await this.checkKept() // Forgets it if its files are gone.
     this._refuseDuplicate(key)
 
     let preview = this.previews.get(key)
@@ -780,7 +789,7 @@ export class Engine extends EventEmitter {
 
   /** The magnet link for a torrent in the list, to pass on to someone. */
   async link (id) {
-    const { source, name } = this._get(id)
+    const { source, name } = this._getAny(id)
     return [`magnet:?xt=urn:btih:${id}`, `dn=${encodeURIComponent(name)}`, ...source.announce.map(url => `tr=${encodeURIComponent(url)}`)].join('&')
   }
 
@@ -1085,7 +1094,7 @@ export class Engine extends EventEmitter {
     let running = 0
     let slots = this.settings.maxActive
     for (const rec of this.records) {
-      let on = !this.closing && this.client && !rec.removed && !rec.paused && !rec.error
+      let on = !this.closing && this.client && !rec.removed && !rec.kept && !rec.paused && !rec.error
       if (on && rec.finished) {
         if (rec.share === 'auto' && this._shared(rec)) rec.share = 'stopped'
         on = rec.share !== 'stopped' && !this._held()
@@ -1439,14 +1448,14 @@ export class Engine extends EventEmitter {
 
   async pauseAll () {
     for (const rec of this.records) {
-      if (!rec.error && !(rec.finished && rec.share === 'stopped')) rec.paused = true
+      if (!rec.kept && !rec.error && !(rec.finished && rec.share === 'stopped')) rec.paused = true
     }
     this._schedule()
     await this._changed()
   }
 
   async resumeAll () {
-    for (const rec of this.records) rec.paused = false
+    for (const rec of this.records) if (!rec.kept) rec.paused = false
     this._schedule()
     await this._changed()
   }
@@ -1473,9 +1482,10 @@ export class Engine extends EventEmitter {
   }
 
   /** Takes a torrent off the list. Returns the files that belong to it and the
-   *  folders they were in, for the app to move to the Trash if asked. */
-  async remove (id) {
-    const rec = this._get(id)
+   *  folders they were in, for the app to move to the Trash if asked. With
+   *  `keep` it stays under "Downloaded" for as long as its files are there. */
+  async remove (id, keep = false) {
+    const rec = this._getAny(id)
     if (rec.trace) this.downloadLog.removed(rec.trace, this.snapshot().list.find(row => row.id === id))
     rec.removed = true
     this._schedule()
@@ -1493,14 +1503,67 @@ export class Engine extends EventEmitter {
         this._parents(rec, i).forEach(dir => dirs.add(dir))
       }
     }
+    const kept = keep && !rec.kept && await this._stillThere(rec) !== false
     this.records = this.records.filter(other => other !== rec)
-    await fs.rm(this._torrentFile(id), { force: true })
-    await fs.rm(this._partsDir(id), { recursive: true, force: true })
+    if (kept) {
+      Object.assign(rec, { kept: true, removed: false, trace: null })
+      this.records.push(rec) // The last one removed is shown first.
+    } else {
+      await fs.rm(this._torrentFile(id), { force: true })
+    }
+    // A finished one needs the few pieces it shares with skipped files, or it
+    // would no longer be finished when it is put back.
+    if (!kept || !rec.finished) await fs.rm(this._partsDir(id), { recursive: true, force: true })
     this._schedule()
     await this._changed()
     const deepestFirst = [...dirs].sort((a, b) => b.length - a.length)
-    if (!files.length) await removeEmptyDirs(deepestFirst)
-    return { files, dirs: deepestFirst }
+    if (!files.length && !kept) await removeEmptyDirs(deepestFirst)
+    return { files, dirs: deepestFirst, kept }
+  }
+
+  /** Whether any of a torrent's files is still in its folder. Null if there is
+   *  no telling, because the disk isn't connected or the folder is gone. */
+  async _stillThere (rec) {
+    if (!rec.placed || !rec.files?.some(file => file.own && file.length)) return false
+    try {
+      await requireDir(rec.dir)
+      const stats = await inBatches(rec.files, (file, i) => file.own && file.length ? statOrNull(this._dest(rec, i)) : null)
+      return stats.some(stat => stat?.size)
+    } catch {
+      return null
+    }
+  }
+
+  /** Looks again at the torrents that were removed while their files stayed, and
+   *  forgets those whose files have since been moved or deleted. */
+  async checkKept () {
+    const gone = new Set()
+    let changed = false
+    await Promise.all(this.records.filter(rec => rec.kept).map(async rec => {
+      const there = await this._stillThere(rec)
+      if (!rec.kept) return // Put back meanwhile.
+      if (there === false) gone.add(rec)
+      changed ||= there === false || rec.rt.away !== (there === null)
+      rec.rt.away = there === null
+    }))
+    if (!changed) return
+    this.records = this.records.filter(rec => !gone.has(rec))
+    for (const { id } of gone) {
+      await fs.rm(this._torrentFile(id), { force: true })
+      await fs.rm(this._partsDir(id), { recursive: true, force: true })
+    }
+    await this._changed()
+  }
+
+  /** Puts one of those back in the list, as it was when it was removed. */
+  async putBack (id) {
+    const rec = this._getAny(id)
+    if (!rec.kept) return
+    Object.assign(rec, { kept: false, error: null })
+    this.records = [...this.records.filter(other => other !== rec), rec]
+    await this._checkGone(rec)
+    this._schedule()
+    await this._changed()
   }
 
   async setSettings (changes) {
@@ -1527,7 +1590,7 @@ export class Engine extends EventEmitter {
   /** What to copy when a finished download goes to OneDrive, or to play. With
    *  `whole` off, files that are gone are left out. */
   async uploadPlan (id, whole = true) {
-    const rec = this._get(id)
+    const rec = this._getAny(id)
     if (!rec.finished) throw new PlainError('notReady')
     const files = []
     for (const [i, file] of rec.files.entries()) {
@@ -1544,13 +1607,13 @@ export class Engine extends EventEmitter {
 
   /** Remembers that a download was copied to OneDrive. */
   async setCloud (id) {
-    this._get(id).cloud = true
+    this._getAny(id).cloud = true
     await this._changed()
   }
 
   /** The path to show for a torrent, or to open for one finished file. */
   async locate (id, index = null) {
-    const rec = this._get(id)
+    const rec = this._getAny(id)
     if (index === null) {
       const shown = this._shown(rec)
       if (rec.placed && await statOrNull(shown).catch(() => null)) return shown
@@ -1587,7 +1650,7 @@ export class Engine extends EventEmitter {
   snapshot (openId = null) {
     let down = 0
     let up = 0
-    const list = this.records.filter(rec => !rec.removed).map(rec => {
+    const list = this.records.filter(rec => !rec.removed && !rec.kept).map(rec => {
       const status = this.status(rec)
       const torrent = rec.rt.run?.torrent
       const live = torrent && !torrent.destroyed
@@ -1616,6 +1679,21 @@ export class Engine extends EventEmitter {
       up += row.up
       return row
     }).reverse()
+    const kept = this.records.filter(rec => rec.kept && !rec.removed).map(rec => {
+      const { size, have, plays } = this._measured(rec)
+      return {
+        id: rec.id,
+        name: rec.name,
+        status: rec.rt.away ? 'away' : rec.finished ? 'kept' : 'part',
+        kept: true,
+        finished: rec.finished,
+        plays: rec.finished && plays === true,
+        cloud: rec.cloud,
+        size,
+        have,
+        dir: rec.dir
+      }
+    }).reverse()
 
     let open = null
     const rec = openId && this._find(openId)
@@ -1636,7 +1714,7 @@ export class Engine extends EventEmitter {
         }])
       }
     }
-    return { list, down, up, settings: { ...this.settings }, atHome: Boolean(this.settings.home) && this.place.network === this.settings.home, online: this.place.network !== null, open }
+    return { list, kept, down, up, settings: { ...this.settings }, atHome: Boolean(this.settings.home) && this.place.network === this.settings.home, online: this.place.network !== null, open }
   }
 }
 
@@ -1693,6 +1771,7 @@ function newRecord (source, dir, reuse) {
     bits: null,
     stamp: null,
     cloud: false, // Whether it was copied to OneDrive.
+    kept: false, // Removed from the list, but its files are still here.
     trace: null, // What the anonymous log remembers, if there is one.
     rt: newRuntime()
   }
@@ -1743,7 +1822,7 @@ function reviveRecord (saved, defaultDir) {
   const rec = newRecord(cleanSource({ ...saved.source, infoHash: saved.id }), usableDir(saved.dir) ? saved.dir : defaultDir, saved.reuse === true)
   rec.name = cleanName(saved.name ?? '') || rec.name
   if (Number.isFinite(saved.added)) rec.added = saved.added
-  for (const key of ['multi', 'placed', 'paused', 'finished', 'notified', 'cloud']) rec[key] = saved[key] === true
+  for (const key of ['multi', 'placed', 'paused', 'finished', 'notified', 'cloud', 'kept']) rec[key] = saved[key] === true
   if (['auto', 'forever', 'stopped'].includes(saved.share)) rec.share = saved.share
   if (Object.hasOwn(TEXT, saved.error ?? '')) rec.error = saved.error
   if (Number.isFinite(saved.uploaded) && saved.uploaded > 0) rec.uploaded = saved.uploaded
@@ -1770,6 +1849,7 @@ function reviveRecord (saved, defaultDir) {
     rec.finished = false
     rec.placed = false
     if (rec.error === 'gone') rec.error = null
+    rec.kept = false
   }
   return rec
 }

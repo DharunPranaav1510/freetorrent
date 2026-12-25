@@ -335,7 +335,7 @@ const inOrder = new Intl.Collator('en', { numeric: true }).compare
 async function playTorrent (id, index) {
   const first = index === undefined ? null : await engine.call('locate', id, index)
   const open = (...what) => openMedia(...what).catch(err => { throw new AppError(plainly(err)) })
-  if (!latest?.list.find(row => row.id === id)?.finished) return open([first])
+  if (![...latest?.list ?? [], ...latest?.kept ?? []].find(row => row.id === id)?.finished) return open([first])
   const { files } = await engine.call('uploadPlan', id, false)
   const films = files.filter(({ to }) => isMedia(to))
   if (!films.length) await engine.call('uploadPlan', id) // Says so if they are gone.
@@ -447,13 +447,15 @@ const commands = {
   async remove (id, trash) {
     check(isId(id))
     if (trash === true && uploads.has(id)) throw new AppError('This is still being copied to OneDrive. Wait until it’s done, or stop the copy first.')
-    const { files, dirs } = await engine.call('remove', id)
-    if (trash !== true) return
+    const { files, dirs, kept } = await engine.call('remove', id, trash !== true)
+    if (trash !== true) return kept
     let failed = 0
     for (const file of files) await shell.trashItem(file).catch(() => { failed++ })
     await engine.call('removeEmptyDirs', dirs)
     if (failed) throw new AppError(failed === files.length ? 'The files couldn’t be moved to the Trash. They are still in their folder.' : 'Some files couldn’t be moved to the Trash. They are still in their folder.')
   },
+  putBack (id) { check(isId(id)); return engine.call('putBack', id) },
+  checkKept () { return engine.call('checkKept') },
   async chooseDir (current) {
     const result = await dialog.showOpenDialog(window, {
       defaultPath: isText(current, 4096) && path.isAbsolute(current) ? current : undefined,
