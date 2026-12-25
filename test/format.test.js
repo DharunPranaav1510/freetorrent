@@ -55,8 +55,9 @@ test('20. every status has its own words', () => {
   assert.equal(say('sharing', { swarm: null, goal: null }), 'Ready to share, sent back 340 MB')
   assert.equal(say('error'), 'Oh no.')
   assert.equal(say('done', { held: 'power' }), 'Downloaded. Shares when your Mac is plugged in')
-  const all = ['finding', 'checking', 'queued', 'looking', 'downloading', 'sharing', 'paused', 'done', 'error'].map(name => say(name))
-  assert.equal(new Set(all.filter(Boolean)).size, 9)
+  const all = ['finding', 'checking', 'queued', 'looking', 'downloading', 'sharing', 'paused', 'done', 'error', 'kept', 'part', 'away'].map(name => say(name, { dir: '/Users/me/Downloads' }))
+  assert.equal(new Set(all.filter(Boolean)).size, 12)
+  assert.equal(status({ status: 'kept', dir: '/Users/me/Downloads' }, '/Users/me'), 'Saved in ~/Downloads')
 })
 
 test('20. filters and search', () => {
@@ -65,6 +66,8 @@ test('20. filters and search', () => {
   assert.deepEqual(inside({ status: 'error', finished: false }), ['all', 'downloading'])
   assert.deepEqual(inside({ status: 'sharing', finished: true }), ['all', 'finished'])
   assert.deepEqual(inside({ status: 'paused', finished: true }), ['all', 'paused'])
+  assert.deepEqual(inside({ status: 'kept', finished: true, kept: true }), ['kept'])
+  assert.deepEqual(inside({ status: 'part', finished: false, kept: true }), ['kept'])
   assert.ok(matches('Ubuntu-24.04-desktop.iso', 'desk ubuntu'))
   assert.ok(matches('Caf\u00e9 music', 'cafe'))
   assert.ok(matches('Anything', '  '))

@@ -26,6 +26,12 @@ const LIST = [
   row('h', 'NASA Mars mosaics', 'error', 8.8 * GB, 0.77, { error: 'The disk “Photos” isn’t connected. Connect it, then try again.' }),
   row('i', 'Project Gutenberg, May 2026', 'done', 940 * MB, 1, { uploaded: 940 * MB, cloud: true })
 ]
+const kept = (id, name, status, size, part, more = {}) => row(id, name, status, size, part, { kept: true, dir: '/Users/you/Downloads', ...more })
+const KEPT = [
+  kept('k', 'Big Buck Bunny', 'kept', 276 * MB, 1, { plays: true, cloud: true }),
+  kept('l', 'Sintel, all languages', 'part', 1.1 * GB, 0.42),
+  kept('m', 'linuxmint-23-cinnamon.iso', 'away', 2.9 * GB, 1, { dir: '/Volumes/Photos/Downloads' })
+]
 const FILES = [
   { index: 0, path: 'ubuntu-26.04-desktop-arm64.iso', size: 5.8 * GB, have: 3.72 * GB, selected: true, done: false },
   { index: 1, path: 'SHA256SUMS', size: 1200, have: 1200, selected: true, done: true },
@@ -33,7 +39,7 @@ const FILES = [
   { index: 3, path: 'extras/wallpapers.zip', size: 96 * MB, have: 0, selected: false, done: false }
 ]
 const settings = { dir: '/Users/you/Downloads', downLimit: 0, upLimit: 500, maxActive: 4, ratio: 1, router: true, awake: true, careful: true, home: true, log: false }
-const state = { list: scene === 'empty' ? [] : LIST, down: 0, up: 0, settings, atHome: true, online: true, open: null }
+const state = { list: scene === 'empty' ? [] : LIST, kept: scene === 'empty' ? [] : KEPT, down: 0, up: 0, settings, atHome: true, online: true, open: null }
 const sum = way => state.list.reduce((total, one) => total + one[way], 0)
 
 let send = () => {}
@@ -60,8 +66,19 @@ const COMMANDS = {
   resume: id => change(id, one => ({ status: one.finished ? 'sharing' : 'looking', error: null })),
   pauseAll: () => state.list.forEach(one => { if (!one.finished) COMMANDS.pause(one.id) }),
   resumeAll: () => state.list.forEach(one => { if (one.status === 'paused') COMMANDS.resume(one.id) }),
-  remove: id => {
+  remove: (id, trash) => {
+    const one = state.list.find(one => one.id === id)
     state.list = state.list.filter(one => one.id !== id)
+    state.kept = state.kept.filter(one => one.id !== id)
+    const stays = Boolean(one?.have) && !trash
+    if (stays) state.kept.unshift(kept(id, one.name, one.finished ? 'kept' : 'part', one.size, one.have / one.size, { cloud: one.cloud }))
+    snapshot()
+    return stays
+  },
+  putBack: id => {
+    const one = state.kept.find(one => one.id === id)
+    state.kept = state.kept.filter(one => one.id !== id)
+    state.list.unshift(row(id, one.name, one.finished ? 'done' : 'looking', one.size, one.have / one.size, { cloud: one.cloud }))
     snapshot()
   },
   preview: text => {
@@ -127,6 +144,7 @@ const SCENES = {
     return addLink('magnet:?xt=sample')
   },
   remove: () => document.querySelector('.tool.remove').click(),
+  kept: () => [...document.querySelectorAll('.tab')].find(el => el.textContent.startsWith('Downloaded')).click(),
   settings: () => document.getElementById('settings').click()
 }
 await SCENES[scene]?.()

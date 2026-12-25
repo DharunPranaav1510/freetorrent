@@ -86,6 +86,14 @@ Press `?` in the player for all its keys. Snapshots go to Pictures, in a folder 
 
 `npm run build` downloads FFmpeg by itself (about 60 MB) and checks that it is exactly the copy Undertow was made with. With `npm start`, run `node scripts/get-ffmpeg.js` once first. FFmpeg is a separate program with its own licence, the GPL. The licence and links to its source are in `assets/ffmpeg-licence.txt`, and inside the app.
 
+## Removed torrents
+
+Remove a torrent and choose "Keep files", and it moves to the Downloaded page, next to the filters. There you can still play it, show it in Finder, upload it to OneDrive or put it back in the list. Undertow doesn't share it or use the internet for it while it is there.
+
+- Adding the same torrent again puts it back too, so nothing is downloaded twice.
+- If you move or delete the files in Finder, it leaves the page by itself. Files on a disk that isn't connected stay on it.
+- The cross asks again: "Keep files" takes it off the page, "Move files to Trash" does both.
+
 ## Upload to OneDrive
 
 Press the cloud button on a finished torrent, or right-click it and choose "Upload to OneDrive". Undertow puts a copy in a folder called "Undertow" in your OneDrive, and Microsoft's OneDrive app uploads it.
