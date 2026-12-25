@@ -24,7 +24,7 @@ const showPart = ({ name, when, make }) => h('div', { class: 'part' },
 
 // ---------------------------------------------------------------------------
 
-section('logo', 'Logo', 'A U that a wave cuts in two: the part above the water stands still, the part below is pulled along. That is an undertow.',
+section('logo', 'Logo', 'A U that stands half under water, cut in two by the wave that runs through it.',
   h('div', { class: 'logos' },
     h('div', {}, h('img', { src: BADGE, alt: 'The app icon', width: 132, height: 132 })),
     h('div', {}, h('span', { class: 'brand big' }, logo(44), 'Undertow')),
@@ -32,7 +32,7 @@ section('logo', 'Logo', 'A U that a wave cuts in two: the part above the water s
   h('ul', { class: 'rules' }, [
     'The icon stands for the app: in the Dock, in Finder and in alerts. Don’t put it in a top bar.',
     'The orange sign with the name stands at the start of a window’s top bar, once: h(\'h1\', { class: \'brand\' }, logo(), \'Undertow\').',
-    'Always orange, or white on orange. Never outlined, tilted, stretched or with a shadow.',
+    'Always orange, or white on orange. Don’t outline, tilt or stretch it, and don’t add a shadow.',
     'Keep it at least 16 px high, with half its width free around it.',
     'To change it, edit LOGO in kit.js and run npx electron design/brand/make.js. That draws every icon file again.'
   ].map(text => h('li', {}, icon('tick'), h('span', {}, text)))))

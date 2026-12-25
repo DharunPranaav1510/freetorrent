@@ -19,9 +19,11 @@ const write = async (file, data) => {
 }
 
 // The wave that cuts the U goes on to both sides. Below it the orange is deeper.
-const SEA = 'M60 436.3C110.3 404.7 160.7 389.1 211 405.2C261.3 421.2 311.7 465.1 362 492.7C412.3 520.4 462.7 525.1 513 502.3C563.3 479.4 613.7 434.4 664 412.4C714.3 390.4 764.7 396.7 815 424.9C865.3 453.2 915.7 496.7 966 511.8V964H60z'
-const AIR = ['#ff9130', '#ff7414']
-const WATER = ['#ff6b00', '#ee4e00']
+const SEA = 'M-91 516.2C-40.7 507.9 9.7 467.9 60 436.3C110.3 404.7 160.7 389.1 211 405.2C261.3 421.2 311.7 465.1 362 492.7C412.3 520.4 462.7 525.1 513 502.3C563.3 479.4 613.7 434.4 664 412.4C714.3 390.4 764.7 396.7 815 424.9C865.3 453.2 915.7 496.7 966 511.8C1016.3 526.8 1066.7 509.8 1117 477.8V1100H-91z'
+// Apple's shape for Mac icons: 824 wide in a picture of 1024, with corners that begin to bend slowly.
+const TILE = 'M383.4 100H640.6C722.2 100 763 100 806.9 113.9C854.9 131.3 892.7 169.1 910.1 217.1C924 261 924 301.8 924 383.4V640.6C924 722.2 924 763 910.1 806.9C892.7 854.9 854.9 892.7 806.9 910.1C763 924 722.2 924 640.6 924H383.4C301.8 924 261 924 217.1 910.1C169.1 892.7 131.3 854.9 113.9 806.9C100 763 100 722.2 100 640.6V383.4C100 301.8 100 261 113.9 217.1C131.3 169.1 169.1 131.3 217.1 113.9C261 100 301.8 100 383.4 100z'
+const AIR = ['#ff9a3d', '#ff7c1f']
+const WATER = ['#ff6b00', '#f25500']
 const FOAM = ['#ffffff', '#ffeadb']
 
 const fade = (id, from, to, [first, last]) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${from}" x2="0" y2="${to}"><stop stop-color="${first}"/><stop offset="1" stop-color="${last}"/></linearGradient>`
@@ -30,14 +32,18 @@ const air = fade('air', 100, 512, AIR)
 const water = fade('water', 400, 924, WATER)
 const foam = fade('foam', 420, 806, FOAM)
 
-// Apple's grid: a square of 824 in a picture of 1024.
-const icon = svg(`<defs>${air}${water}${foam}<clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath></defs>
-<g clip-path="url(#tile)"><path d="M100 100h824v824H100z" fill="url(#air)"/><path d="${SEA}" fill="url(#water)"/></g>
-<path d="${LOGO[0]}" fill="#ffffff"/>
-<path d="${LOGO[1]}" fill="url(#foam)"/>`)
+// The U has room around it. In the smallest icons it fills more, to stay readable.
+const move = scale => `transform="translate(${+(512 - 512 * scale).toFixed(2)} ${+(502 - 498 * scale).toFixed(2)}) scale(${scale})"`
+const ROOMY = move(0.88)
+const FULL = move(1)
+const drawn = place => svg(`<defs>${air}${water}${foam}<filter id="depth" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#a83200" flood-opacity="0.32"/></filter><clipPath id="tile"><path d="${TILE}"/></clipPath></defs>
+<g clip-path="url(#tile)"><path d="M100 100h824v824H100z" fill="url(#air)"/><path ${place} d="${SEA}" fill="url(#water)"/></g>
+<g ${place} filter="url(#depth)"><path d="${LOGO[0]}" fill="#ffffff"/><path d="${LOGO[1]}" fill="url(#foam)"/></g>`)
+const icon = drawn(ROOMY)
+const small = drawn(FULL)
 
-// For macOS 26 the layers fill the whole picture, and the system cuts the corners and adds the glass.
-const whole = inside => svg(`<g transform="translate(-124.27 -124.27) scale(1.24272)">${inside}</g>`)
+// For macOS 26 the layers fill the whole picture, and the system cuts the corners and adds the depth.
+const whole = inside => svg(`<g transform="translate(-124.27 -124.27) scale(1.24272)"><g ${ROOMY}>${inside}</g></g>`)
 const channel = hex => [1, 3, 5].map(at => (parseInt(hex.slice(at, at + 2), 16) / 255).toFixed(5)).join(',')
 const layered = {
   fill: { 'linear-gradient': AIR.map(hex => `srgb:${channel(hex)},1.00000`) },
@@ -62,12 +68,18 @@ async function draw (sizes) {
   const window = new BrowserWindow({ show: false })
   await window.loadURL('data:text/html,<title>Icon</title>')
   const pictures = await window.webContents.executeJavaScript(`(async () => {
-    const image = new Image()
-    image.src = 'data:image/svg+xml,' + ${JSON.stringify(encodeURIComponent(icon))}
-    await image.decode()
+    const [large, small] = await Promise.all(${JSON.stringify([icon, small].map(encodeURIComponent))}.map(async code => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + code
+      await image.decode()
+      return image
+    }))
     return ${JSON.stringify(sizes)}.map(size => {
       const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size })
-      canvas.getContext('2d').drawImage(image, 0, 0, size, size)
+      // The tile's edges lie on whole pixels, so they are sharp.
+      const edge = Math.floor(size * 100 / 1024)
+      const scale = (size - 2 * edge) / 824
+      canvas.getContext('2d').drawImage(size > 32 ? large : small, edge - 100 * scale, edge - 100 * scale, 1024 * scale, 1024 * scale)
       return canvas.toDataURL('image/png').split(',')[1]
     })
   })()`)
