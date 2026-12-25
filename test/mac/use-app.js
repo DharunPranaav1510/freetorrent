@@ -108,7 +108,8 @@ async function makeSender (ffmpeg) {
 
 const processes = () => spawnSync('pgrep', ['-f', 'Undertow.app/Contents/MacOS/Undertow'], { encoding: 'utf8' }).stdout.trim()
 async function quit () {
-  run('osascript', '-e', 'tell application id "in.dharun.undertow" to quit')
+  // On GitHub's Intel Macs with macOS 26 any app can be stuck for minutes at its first start.
+  execFileSync('osascript', ['-e', 'with timeout of 600 seconds', '-e', 'tell application id "in.dharun.undertow" to quit', '-e', 'end timeout'], { timeout: 620_000 })
   await until(() => !processes(), 'Undertow to quit')
 }
 async function open (...args) {
@@ -120,7 +121,7 @@ async function open (...args) {
  *  that where one device both plays and records, as on GitHub's Intel Macs. The
  *  answer takes ten seconds, because the film once got stuck after a slow one. */
 const refuse = () => {
-  const { status } = spawnSync('osascript', ['-e', 'tell application "System Events"', '-e', 'set no to first button of window 1 of process "UserNotificationCenter" whose name starts with "Don"', '-e', 'delay 10', '-e', 'click no', '-e', 'end tell'], { stdio: 'ignore', timeout: 30_000 })
+  const { status } = spawnSync('osascript', ['-e', 'tell application "System Events"', '-e', 'set refusal to first button of window 1 of process "UserNotificationCenter" whose name starts with "Don"', '-e', 'delay 10', '-e', 'click refusal', '-e', 'end tell'], { stdio: 'ignore', timeout: 30_000 })
   if (status === 0) console.log('  macOS asked for the microphone, and the answer was no')
 }
 
@@ -163,7 +164,7 @@ async function useIt () {
   await until(processes, 'Undertow to start from the disk image')
   const opened = Date.now()
   const slow = setTimeout(() => console.log(`  Still starting after 45 seconds:\n${busyWith(processes().split('\n')[0])}`), 45_000)
-  await until(() => Number(run('osascript', '-e', 'tell application "System Events" to count windows of process "Undertow"')), 'the question about moving', 240_000)
+  await until(() => Number(run('osascript', '-e', 'tell application "System Events" to count windows of process "Undertow"')), 'the question about moving', 600_000)
   clearTimeout(slow)
   console.log(`  The question came after ${Math.round((Date.now() - opened) / 1000)} seconds`)
   await sleep(1000)

@@ -120,8 +120,10 @@ const MEDIA = [
   ['org.matroska.mka', 'Matroska audio', 'public.audio', ['mka']],
   ['org.webmproject.webm', 'WebM film', 'public.movie', ['webm']],
   ['org.xiph.flac', 'FLAC audio', 'public.audio', ['flac']],
-  ['in.dharun.undertow.film', 'Film', 'public.movie', ['divx', 'wmv', 'asf', 'vob', 'flv', 'f4v', 'ogv', 'ogm', 'rm', 'rmvb', 'mxf', 'nut', 'wtv', 'y4m', 'h264', 'h265', 'hevc', 'ivf']],
-  ['in.dharun.undertow.audio', 'Audio', 'public.audio', ['ogg', 'oga', 'opus', 'spx', 'w64', 'wma', 'ape', 'wv', 'tta', 'tak', 'mpc', 'dts', 'dtshd', 'thd', 'dsf', 'dff', 'ra']],
+  ['in.dharun.undertow.film', 'Film', 'public.movie', ['divx', 'wmv', 'asf', 'vob', 'flv', 'f4v', 'ogv', 'ogm', 'rm', 'rmvb', 'mxf', 'nut', 'wtv', 'y4m', 'h264', 'h265', 'hevc', 'ivf',
+    '264', '265', '266', '3gp2', '3gpp', 'amv', 'avc', 'bik', 'dvr-ms', 'evo', 'gxf', 'm2p', 'mp2v', 'mp4v', 'mpeg1', 'mpeg2', 'mpv', 'nsv', 'nuv', 'obu', 'ogx', 'roq', 'tod', 'tp', 'trp', 'vc1', 'vro', 'vvc', 'wm']],
+  ['in.dharun.undertow.audio', 'Audio', 'public.audio', ['ogg', 'oga', 'opus', 'spx', 'w64', 'wma', 'ape', 'wv', 'tta', 'tak', 'mpc', 'dts', 'dtshd', 'thd', 'dsf', 'dff', 'ra',
+    '3ga', 'a52', 'aa3', 'adts', 'aob', 'awb', 'bwf', 'f4a', 'f4b', 'm4r', 'mlp', 'mp1', 'mpa', 'mpga', 'oma', 'rf64', 'shn', 'voc', 'vqf', 'weba']],
   ['in.dharun.undertow.playlist', 'Playlist', 'public.data', ['xspf']]
 ]
 
