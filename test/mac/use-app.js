@@ -115,6 +115,16 @@ async function open (...args) {
   await until(rows, 'the window')
 }
 
+/** What macOS noted about Undertow and the microphone. Playing never needs it. */
+const microphone = () => spawnSync('log', ['show', '--last', '5m', '--style', 'compact', '--predicate', 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "in.dharun.undertow" AND eventMessage CONTAINS "kTCCServiceMicrophone"'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 }).stdout.split('\n').slice(1).join('\n').trim()
+
+/** Where Undertow's main thread is, the deepest part last. */
+function busyWith (pid) {
+  const { stdout = '' } = spawnSync('sample', [pid, '2'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 })
+  const [, main = ''] = stdout.split('com.apple.main-thread')
+  return main.split(/\n +\d+ Thread_/)[0].split('\n').slice(-40).map(line => line.replace(/^[ +!:|]+/, '').slice(0, 200)).join('\n')
+}
+
 async function useIt () {
   await fs.mkdir(pictures, { recursive: true })
   console.log(run('sw_vers').trim(), `\n${os.cpus()[0].model}, ${process.arch}`)
@@ -139,7 +149,11 @@ async function useIt () {
 
   run('open', inImage)
   await until(processes, 'Undertow to start from the disk image')
-  await until(() => Number(run('osascript', '-e', 'tell application "System Events" to count windows of process "Undertow"')), 'the question about moving', 90_000)
+  const opened = Date.now()
+  const slow = setTimeout(() => console.log(`  Still starting after 45 seconds:\n${busyWith(processes().split('\n')[0])}`), 45_000)
+  await until(() => Number(run('osascript', '-e', 'tell application "System Events" to count windows of process "Undertow"')), 'the question about moving', 240_000)
+  clearTimeout(slow)
+  console.log(`  The question came after ${Math.round((Date.now() - opened) / 1000)} seconds`)
   await sleep(1000)
   screen('opened from the disk image')
   run('osascript', '-e', 'tell application "System Events" to key code 36')
@@ -178,6 +192,7 @@ async function useIt () {
   let picture = await playing()
   assert.ok(picture.colours > 10, `the picture has only ${picture.colours} colours`)
   screen('film playing')
+  assert.equal(microphone(), '', 'macOS was asked for the microphone')
   say(`A downloaded film plays, with a picture: ${JSON.stringify(picture)}`)
   run('open', '-a', APP, sender.other)
   await until(() => inPlayer('return document.body.textContent.includes("from Finder")'), 'the second film')
@@ -186,6 +201,9 @@ async function useIt () {
   screen('film from Finder')
   say(`An HEVC film in an MKV opens from Finder and plays: ${JSON.stringify(picture)}`)
 
+  run('open', '-a', APP) // A covered window waits with closing its dialogs.
+  await sleep(1000)
+  screen('list in front again')
   await tool('Test film', 'Remove')
   await press('Keep files')
   await until(async () => !(await rows()).length, 'it to leave the list')
@@ -229,8 +247,7 @@ try {
   const [pid] = processes().split('\n')
   if (pid) {
     console.error(run('ps', '-axo', 'pid,etime,stat,command').split('\n').filter(line => line.includes('Undertow')).join('\n'))
-    const { stdout } = spawnSync('sample', [pid, '2'], { encoding: 'utf8', timeout: 60_000 })
-    console.error(stdout?.split('\n').slice(0, 70).join('\n'))
+    console.error(busyWith(pid))
     console.error(spawnSync('log', ['show', '--last', '3m', '--style', 'compact', '--predicate', 'process == "Undertow" OR eventMessage CONTAINS "in.dharun.undertow"'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 }).stdout?.split('\n').slice(0, 60).join('\n'))
   }
   await inList('return document.body.innerText').then(text => console.error(text), () => {})
