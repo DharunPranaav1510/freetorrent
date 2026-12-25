@@ -5,7 +5,7 @@ body { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 1
 
 .side { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; height: 100vh; padding: 20px 10px 16px; border-right: 1px solid var(--line); overflow-y: auto; }
 .side img { margin: 0 0 8px 7px; }
-.side h1 { margin: 0 10px 14px; font-size: var(--size-app); font-weight: 700; letter-spacing: -0.02em; }
+.side h1 { margin: 0 10px 14px; font-size: var(--size-app); font-weight: 700; letter-spacing: var(--tight); }
 .side a { display: flex; align-items: center; height: var(--h-control); padding: 0 10px; border-radius: var(--r-control); color: var(--soft); text-decoration: none; font-weight: 500; }
 .side a:hover { color: var(--ink); background: var(--mist); }
 .side a[aria-current] { background: var(--peach); color: var(--orange-ink); font-weight: 600; }
@@ -14,11 +14,15 @@ body { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 1
 main { width: 100%; max-width: 1060px; padding: 0 40px 80px; }
 section { padding: 36px 0 32px; }
 section + section { border-top: 1px solid var(--line); }
-h2 { font-size: var(--size-hero); line-height: 26px; font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: var(--size-hero); line-height: 26px; font-weight: 700; letter-spacing: var(--tight); }
 section > p { max-width: 62ch; margin-top: 4px; color: var(--soft); }
 h3 { margin-top: 28px; font-size: var(--size-body); font-weight: 600; }
 h3 + p { max-width: 62ch; color: var(--soft); }
 section > p + p { margin-top: 0; }
+
+.logos { display: grid; grid-template-columns: 200px 1fr 1fr; margin-top: 20px; border-radius: var(--r-dialog); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.logos > div { display: grid; place-items: center; height: 188px; }
+.brand.big { gap: var(--s4); font-size: 34px; line-height: 44px; }
 
 /* How much of each colour a window should hold, by area. */
 .share { display: flex; height: 132px; margin-top: 20px; border-radius: var(--r-dialog); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
@@ -39,7 +43,7 @@ section > p + p { margin-top: 0; }
 .names td:nth-child(3) { width: 190px; color: var(--soft); font-size: var(--size-small); overflow-wrap: anywhere; }
 .names .link { font-weight: 500; color: var(--ink); }
 .chip { display: block; width: 52px; height: 24px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); }
-.letters { display: block; font-weight: 700; line-height: 26px; white-space: nowrap; }
+.letters { display: block; white-space: nowrap; }
 .ruler { display: block; height: 8px; border-radius: var(--pill); background: var(--orange); }
 .corner { display: block; width: 52px; height: 32px; border: 1.5px solid var(--orange); background: var(--peach); }
 .lift { display: block; width: 48px; height: 28px; margin: 4px 0; border-radius: var(--r-control); background: var(--white); }
@@ -65,7 +69,14 @@ pre { margin-top: 2px; padding: 9px 12px; border-radius: var(--r-control); backg
 .scenes .button[aria-pressed="true"] { border-color: transparent; background: var(--peach); color: var(--orange-ink); font-weight: 600; }
 .stage { margin-top: 14px; }
 .stage iframe { display: block; width: 940px; max-width: 100%; height: 640px; border: 0; border-radius: var(--r-list); background: var(--white); box-shadow: var(--dialog); transition: width var(--glide); }
+.stage.wide iframe { height: 529px; }
 .stage.small iframe { width: 620px; height: 420px; }
+.stage.tiny iframe { width: 480px; height: 270px; }
+.switch-line { display: flex; align-items: center; gap: var(--gap); }
+.say code { font: 12px/18px ui-monospace, "SF Mono", Menlo, monospace; }
+
+.pool { margin-top: 16px; }
+.pool canvas { display: block; width: 100%; height: 220px; padding: var(--s2); border-radius: var(--r-control); touch-action: none; }
 
 .say { width: 100%; margin-top: 14px; border-collapse: collapse; }
 .say th { padding: 0 16px 6px 0; text-align: left; font-weight: 600; }

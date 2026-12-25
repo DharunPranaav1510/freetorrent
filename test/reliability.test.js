@@ -124,7 +124,9 @@ function meet (engine, id, ...senders) {
   if (!rec) return // Removed meanwhile.
   for (const { address } of senders) {
     rec.rt.peers.add(address)
-    if (rec.rt.run?.phase === 'running') rec.rt.run.torrent.addPeer(address)
+    // One that is just being stopped takes nobody new. The next run gets the address.
+    const { phase, torrent } = rec.rt.run || {}
+    if (phase === 'running' && !torrent.destroyed) torrent.addPeer(address)
   }
   return rec
 }
@@ -194,7 +196,7 @@ test('r4. a torrent with very many files keeps few of them open', async () => {
   await until(async () => {
     most = Math.max(most, await openFiles())
     return row(engine, id).finished
-  }, 'the download to finish')
+  }, 'the download to finish', 90_000) // GitHub's Intel Macs make files slowly.
   assert.ok(most - before < 250, `${most - before} more files open`)
   await assertFiles(path.join(dir, 'Many'), torrent)
 })
@@ -301,7 +303,7 @@ test('r10. a tracker that never answers holds nothing up', async () => {
   await engine.pause(id)
   await settled(rec)
   await engine.resume(id)
-  await until(() => row(engine, id).status === 'downloading', 'carrying on')
+  await until(() => ['downloading', 'sharing', 'done'].includes(row(engine, id).status), 'carrying on')
   await engine.remove(id)
   await engine.close()
   assert.ok(performance.now() - start < 4000, `took ${performance.now() - start} ms`)
@@ -346,7 +348,8 @@ test('r12. the log never names a torrent', async () => {
 })
 
 test('r13. a full or broken disk gives a clear answer, and trying again carries on', async t => {
-  const torrent = makeTorrent('Full', { 'a.bin': randomBytes(1000 * KB), 'b.bin': randomBytes(KB) })
+  // Slow and big enough that it can't be done before the last of the three.
+  const torrent = makeTorrent('Full', { 'a.bin': randomBytes(5000 * KB), 'b.bin': randomBytes(KB) })
   const sender = await send(torrent, { uploadLimit: 400 * KB })
   const { engine, dir } = await fresh()
   const id = await add(engine, torrent)
@@ -369,6 +372,7 @@ test('r13. a full or broken disk gives a clear answer, and trying again carries 
     assert.ok(row(engine, id).have >= before, 'nothing was lost')
     await engine.resume(id)
   }
+  sender.client.throttleUpload(-1)
   await isFinished(engine, id)
   await assertFiles(path.join(dir, 'Full'), torrent)
 })

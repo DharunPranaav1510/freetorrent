@@ -469,8 +469,6 @@ export class Sound extends EventTarget {
     this.found = []
     this.wanted = DEFAULT
     this.output = DEFAULT
-    this.looking = this.findOutputs()
-    navigator.mediaDevices.addEventListener('devicechange', () => { this.looking = this.findOutputs() })
 
     video.addEventListener('play', () => this.resume())
     for (const name of ['pause', 'ended', 'emptied']) video.addEventListener(name, () => this.restSoon())
@@ -515,7 +513,13 @@ export class Sound extends EventTarget {
     this.resting = setTimeout(() => { if (this.video.paused || this.video.ended) this.context.suspend() }, REST)
   }
 
+  /** Looks only once someone asks, because looking can make macOS ask for the
+      microphone. Playing through the Mac's own choice never needs the list. */
   async outputs () {
+    if (!this.looking) {
+      this.looking = this.findOutputs()
+      navigator.mediaDevices.addEventListener('devicechange', () => { this.looking = this.findOutputs() })
+    }
     await this.looking
     return [DEFAULT, ...this.found]
   }

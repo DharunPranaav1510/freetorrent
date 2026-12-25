@@ -8,11 +8,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const FOLDERS = ['design/kit', 'src/ui'].map(folder => path.join(root, folder) + path.sep)
+const FOLDERS = ['design/kit', 'src/ui', 'src/player/ui'].map(folder => path.join(root, folder) + path.sep)
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' }
 
 const server = http.createServer(async (request, response) => {
-  const file = path.join(root, decodeURIComponent(new URL(request.url, 'http://kit').pathname))
+  // In the app the player finds the shared parts at /ui/, so here as well.
+  const file = path.join(root, decodeURIComponent(new URL(request.url, 'http://kit').pathname).replace(/^\/ui\//, '/src/ui/'))
   const type = TYPES[path.extname(file)]
   try {
     if (!type || !FOLDERS.some(folder => file.startsWith(folder))) throw new Error('Not part of the kit')

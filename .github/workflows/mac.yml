@@ -5,6 +5,7 @@ name: Mac
 on:
   workflow_dispatch:
   push:
+    branches: [claude/project-thread-8geqyq] # Only a few Macs run at once, so other branches wait their turn.
     paths: [src/**, scripts/**, stubs/**, assets/**, build/**, test/**, package.json, package-lock.json, .github/workflows/mac.yml]
 
 permissions:
@@ -16,7 +17,7 @@ concurrency:
 
 jobs:
   make:
-    runs-on: macos-15
+    runs-on: macos-15-intel # The result is the same on either, and these are rarely busy.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -70,3 +71,33 @@ jobs:
           name: pictures-${{ matrix.mac }}
           path: pictures
           retention-days: 7
+
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: |
+          node -e "require('electron')" || true
+          mkdir -p pictures
+          for what in sound refused allowed; do
+            echo "=== $what"
+            from=$(date '+%Y-%m-%d %H:%M:%S')
+            open -n node_modules/electron/dist/Electron.app --args "$PWD/test/mac/probe.cjs" $what
+            sleep 14
+            screencapture -x "pictures/$what.png"
+            log show --start "$from" --style compact --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "Microphone"' | cut -c1-300 | head -12
+            pkill -f Electron.app || true
+            sleep 2
+          done
+          cat /tmp/probe.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: probe-${{ matrix.mac }}, path: pictures }
