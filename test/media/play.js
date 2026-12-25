@@ -207,8 +207,8 @@ async function fullScreen (tools) {
     act('fullscreen')
     if (!await wait(full)) return [`didn’t ${full ? 'go to' : 'leave'} full screen`]
     const { shown } = await state()
-    await sleep(500)
-    if ((await state()).shown === shown) bad.push(`the picture stood still ${full ? 'in' : 'after'} full screen`)
+    // A Mac without a chip for HEVC can take half a second for each picture of this film.
+    if (!await until(now => now.shown > shown, 5000)) bad.push(`the picture stood still ${full ? 'in' : 'after'} full screen`)
   }
   await fs.writeFile(path.join(pictures, 'full screen.png'), (await win.webContents.capturePage()).toPNG())
   win.close()
