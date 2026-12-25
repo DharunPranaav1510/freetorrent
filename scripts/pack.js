@@ -78,10 +78,16 @@ async function checkDigest (bundle) {
 // ffmpeg, for the media player
 
 const TOOLS = ['ffmpeg', 'ffprobe']
+// Formats the Mac may not know by itself. Without a name here, Finder wouldn't
+// offer Undertow for them.
 const MEDIA = [
-  ['org.matroska.mkv', 'Matroska film', 'public.movie', 'mkv'],
-  ['org.webmproject.webm', 'WebM film', 'public.movie', 'webm'],
-  ['org.xiph.flac', 'FLAC audio', 'public.audio', 'flac']
+  ['org.matroska.mkv', 'Matroska film', 'public.movie', ['mkv', 'mk3d']],
+  ['org.matroska.mka', 'Matroska audio', 'public.audio', ['mka']],
+  ['org.webmproject.webm', 'WebM film', 'public.movie', ['webm']],
+  ['org.xiph.flac', 'FLAC audio', 'public.audio', ['flac']],
+  ['in.dharun.undertow.film', 'Film', 'public.movie', ['divx', 'wmv', 'asf', 'vob', 'flv', 'f4v', 'ogv', 'ogm', 'rm', 'rmvb', 'mxf', 'nut', 'wtv', 'y4m', 'h264', 'h265', 'hevc', 'ivf']],
+  ['in.dharun.undertow.audio', 'Audio', 'public.audio', ['ogg', 'oga', 'opus', 'spx', 'w64', 'wma', 'ape', 'wv', 'tta', 'tak', 'mpc', 'dts', 'dtshd', 'thd', 'dsf', 'dff', 'ra']],
+  ['in.dharun.undertow.playlist', 'Playlist', 'public.data', ['xspf']]
 ]
 
 async function videoTools (root, target) {
@@ -149,13 +155,13 @@ export async function pack (root, { platform = 'darwin', arch = 'arm64', out = p
         CFBundleTypeName: 'Film or music',
         CFBundleTypeRole: 'Viewer',
         LSHandlerRank: 'Alternate',
-        LSItemContentTypes: ['public.movie', 'public.audio', ...MEDIA.map(([id]) => id)]
+        LSItemContentTypes: ['public.audiovisual-content', 'public.movie', 'public.audio', 'public.m3u-playlist', 'public.pls-playlist', ...MEDIA.map(([id]) => id)]
       }],
-      UTImportedTypeDeclarations: [...MEDIA.map(([id, name, kind, extension]) => ({
+      UTImportedTypeDeclarations: [...MEDIA.map(([id, name, kind, extensions]) => ({
         UTTypeIdentifier: id,
         UTTypeDescription: name,
         UTTypeConformsTo: [kind],
-        UTTypeTagSpecification: { 'public.filename-extension': [extension] }
+        UTTypeTagSpecification: { 'public.filename-extension': extensions }
       })), {
         UTTypeIdentifier: 'org.bittorrent.torrent',
         UTTypeDescription: 'Torrent file',

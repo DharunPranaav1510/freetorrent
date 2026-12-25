@@ -679,6 +679,46 @@ async function confirmDialog (preview) {
   if (rows.has(justAdded) || state.list.some(row => row.id === justAdded)) reveal(justAdded)
 }
 
+/** Which films and music open with Undertow on a double-click in Finder. */
+function mediaDialog () {
+  return showDialog('settings', close => {
+    const problem = h('div')
+    const place = h('div', { class: 'group' })
+    const HELP = 'You can also do it in Finder: click a file once, press ⌘I, choose Undertow under Open with, and press Change All.'
+    const show = list => place.replaceChildren(...list.map(({ id, label, app, ours }) => {
+      const use = button('Use Undertow', {
+        class: 'small',
+        hidden: ours,
+        'aria-label': `Open ${label} with Undertow`,
+        onclick: async () => {
+          // One at a time, because the Mac shows a question for each.
+          for (const other of place.querySelectorAll('button')) other.disabled = true
+          setText(note, 'Answer the question from your Mac')
+          problem.replaceChildren()
+          try {
+            const after = await ask('openMediaType', id)
+            show(after)
+            if (!after.find(format => format.id === id).ours) problem.replaceChildren(notice(`${label} still open with another app. ${HELP}`))
+          } catch {
+            show(list)
+            problem.replaceChildren(notice(`Your Mac didn’t change it. ${HELP}`))
+          }
+        }
+      })
+      const note = h('small', {}, ours ? 'Opens with Undertow' : app ? `Opens with ${app}` : 'No app opens it yet')
+      return h('div', { class: 'setting' }, h('div', {}, label, note), use)
+    }))
+    ask('mediaApps').then(show, () => problem.replaceChildren(notice(`Undertow couldn’t ask your Mac. ${HELP}`)))
+    return [
+      h('div', { class: 'dialog-body' },
+        h('h2', {}, 'Films and music'),
+        h('p', { class: 'sub' }, 'Choose what a double-click in Finder opens in Undertow. Your Mac may ask you to confirm each one.'),
+        problem, place),
+      h('div', { class: 'dialog-foot' }, h('span', { class: 'push' }), button('Done', { class: 'main', autofocus: true, onclick: () => close() }))
+    ]
+  })
+}
+
 let settingsChanged = () => {} // Keeps the open Settings dialog up to date.
 
 function settingsDialog () {
@@ -733,6 +773,8 @@ function settingsDialog () {
       setText(magnetNote, ours ? 'They open with Undertow' : 'They open with another app')
     }
     lookAtMagnets()
+    const mediaRow = h('div', { class: 'setting', hidden: true }, h('div', {}, 'Films and music', h('small', {}, 'What opens on a double-click in Finder')), button('Choose', { 'aria-label': 'Choose which films and music open with Undertow', onclick: mediaDialog }))
+    ask('mediaApps').then(list => { mediaRow.hidden = !list }, () => { mediaRow.hidden = false })
 
     const homeNote = h('small')
     const setHome = button('Use this Wi-Fi', {
@@ -793,7 +835,8 @@ function settingsDialog () {
           line('Ask the router to open ports', toggle('router'), { note: 'Takes effect after reopening Undertow' })),
         h('div', { class: 'group' },
           line('Keep the Mac awake while downloading', toggle('awake')),
-          h('div', { class: 'setting' }, h('div', {}, 'Magnet links', magnetNote), magnets)),
+          h('div', { class: 'setting' }, h('div', {}, 'Magnet links', magnetNote), magnets),
+          mediaRow),
         h('div', { class: 'group' },
           line('Keep an anonymous log', toggle('log'), { note: 'Speeds, times and seeders. Never names, links or addresses' }),
           h('div', { class: 'setting' }, h('div', {}, 'Download log', logNote), logButtons)),

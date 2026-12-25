@@ -82,6 +82,8 @@ It plays what [FFmpeg](https://ffmpeg.org) can read, which is nearly everything:
 - **Picture:** brightness, contrast, colour, sharpness, effects, shape, crop, zoom, turning, deinterlacing, snapshots, and recording a part.
 - **Subtitles:** in the film or in a file next to it, with their own size, place, colours and timing.
 
+To open a film or song from Finder, right-click it and choose Open With, Undertow. To make a double-click do that, open Settings, press Choose next to “Films and music”, and press “Use Undertow” for each kind of file. Your Mac may ask you to confirm. This needs the built app, not `npm start`.
+
 Press `?` in the player for all its keys. Snapshots go to Pictures, in a folder called "Undertow", and recordings to Movies. The colours follow the picture; the switch for that is in the panel, under Picture.
 
 `npm run build` downloads FFmpeg by itself (about 60 MB) and checks that it is exactly the copy Undertow was made with. With `npm start`, run `node scripts/get-ffmpeg.js` once first. FFmpeg is a separate program with its own licence, the GPL. The licence and links to its source are in `assets/ffmpeg-licence.txt`, and inside the app.
@@ -147,6 +149,7 @@ This opens a page in your browser with every colour, button, dialog and screen, 
 | `src/main.js` | Window, menus, Dock, notifications, Finder, browser links, Trash |
 | `src/guard.js` | Checks everything the window asks for, and asks before opening files that can run |
 | `src/download-log.js` | The anonymous log |
+| `src/default-app.js` | Asks the Mac which app opens films and music, and changes it |
 | `src/network.js` | Recognises your home Wi-Fi |
 | `src/onedrive.js` | Copies finished downloads to OneDrive |
 | `src/player/` | The player: `main.js` is its window and files, `ffmpeg.js` runs FFmpeg, `ui/` is what you see |

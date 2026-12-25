@@ -7,6 +7,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AppError, canRun, forPage, fromEngine, isId, isIndex, isIndexes, isText, pageSettings } from './guard.js'
+import { defaultApps, FORMATS } from './default-app.js'
 import { addresses, currentNetwork } from './network.js'
 import { oneDrives, putInOneDrive, wakeOneDrive } from './onedrive.js'
 import { firstFilm, isList } from './player/describe.js'
@@ -465,8 +466,16 @@ const commands = {
   },
   chooseTorrent () { return chooseTorrent() },
   opensMagnets () { return app.isDefaultProtocolClient('magnet') },
-  openMagnets () { return app.setAsDefaultProtocolClient('magnet') }
+  openMagnets () { return app.setAsDefaultProtocolClient('magnet') },
+  mediaApps () { return ownBundle() && defaultApps(ownBundle()) },
+  openMediaType (format) {
+    check(ownBundle() && FORMATS.some(({ id }) => id === format))
+    return defaultApps(ownBundle(), format)
+  }
 }
+
+/** Where the built Mac app is, or null when there isn't one, as with npm start. */
+const ownBundle = () => process.platform === 'darwin' && app.isPackaged ? path.resolve(process.execPath, '..', '..', '..') : null
 
 /** Asked here rather than in the page, so nothing in the page can skip it. */
 async function sureToOpen (file) {
@@ -694,7 +703,9 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu()
     engine.start()
     place.start()
-    openWindow()
+    // Opened with a film from Finder, so only the player shows. A click on
+    // Undertow in the Dock brings up the list.
+    if (!gathered.length) openWindow()
     openArguments(process.argv.slice(1))
   }).catch(err => {
     console.log(`Couldn’t start: ${err?.stack || err}`)
