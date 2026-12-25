@@ -161,7 +161,7 @@ export function showMenu (event, label, choices) {
   closeMenu()
   const from = document.activeElement
   const items = choices.filter(Boolean).map(choice => {
-    const el = h('button', { type: 'button', role: 'menuitem', tabIndex: -1, onclick: () => { closeMenu(); choice.run() } }, icon(choice.icon), choice.label)
+    const el = h('button', { type: 'button', role: 'menuitem', tabIndex: -1, onclick: () => { closeMenu(); choice.run() } }, icon(choice.icon), h('span', { class: 'cut' }, choice.label))
     el.choice = choice
     return el
   })
@@ -194,7 +194,7 @@ export function showMenu (event, label, choices) {
   document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) closeMenu() }, { signal, capture: true })
   window.addEventListener('blur', () => closeMenu(), { signal })
   window.addEventListener('resize', () => closeMenu(), { signal })
-  document.addEventListener('scroll', () => closeMenu(), { signal, capture: true })
+  document.addEventListener('scroll', e => { if (e.target !== menu) closeMenu() }, { signal, capture: true }) // A long menu scrolls by itself.
   play(menu, { opacity: [0, 1], transform: ['scale(0.94)', 'none'] }, { duration: 130 })
   menu.tabIndex = -1
   if (keyboard) items[0].focus()

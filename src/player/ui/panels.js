@@ -2,7 +2,8 @@
 // facts about the file. Every control reads its value from the deck, so keys,
 // menu and panel always agree.
 
-import { button, h, icon, play, setText, showDialog, unfold } from '/ui/kit.js'
+import { askDialog, button, h, icon, play, setText, tabs, unfold } from '/ui/kit.js'
+import { count, size } from '/ui/format.js'
 import { key, range } from './controls.js'
 import { ASPECTS, LOOPS, SPEEDS } from './deck.js'
 import { clock, decibels, delay, language, length, percent, speakers, times, trackName } from './format-time.js'
@@ -27,7 +28,7 @@ const EFFECTS = { none: 'None', sepia: 'Sepia', negative: 'Negative', grey: 'Gre
 const COLOURS = { White: '#ffffff', Cream: '#fff0c9', Yellow: '#ffd83d', Orange: '#ff9a4d', Green: '#8ee6a0', Black: '#000000' }
 const STEREO = { stereo: 'Stereo', mono: 'Mono', left: 'Left only', right: 'Right only', reverse: 'Swapped' }
 
-let count = 0
+let sections = 0
 /** Everything on a page of the panel that has to follow the deck. */
 class Page {
   constructor () { this.live = [] }
@@ -38,7 +39,7 @@ class Page {
   section (title, { on, reset, when } = {}, ...lines) {
     const body = h('div', { class: 'lines' }, lines.flat())
     const back = reset && h('button', { type: 'button', class: 'link reset', onclick: reset.run }, 'Reset')
-    const id = `section-${++count}`
+    const id = `section-${++sections}`
     const toggle = on && h('input', { type: 'checkbox', class: 'switch', role: 'switch', 'aria-labelledby': id, onchange: () => on.set(toggle.checked) })
     const el = h('section', { class: 'part' }, h('header', {}, h('h3', { id }, title), back, toggle), body)
     this.follow(() => {
@@ -136,30 +137,16 @@ const changed = (settings, defaults, keys) => () => keys.some(name => !near(sett
 const pick = (defaults, keys) => structuredClone(Object.fromEntries(keys.map(name => [name, defaults[name]])))
 const small = (text, run, props = {}) => button(text, { ...props, class: `small ${props.class ?? ''}`, onclick: run })
 
-/** Asks for a few words. Resolves with null when there are none. */
-function askName (title, label) {
-  return showDialog('goto', close => {
-    const field = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 60, 'aria-label': label })
-    const send = event => {
-      event.preventDefault()
-      close(field.value.trim() || null)
-    }
-    return [h('form', { onsubmit: send },
-      h('div', { class: 'dialog-body' }, h('h2', {}, title), h('label', { class: 'field' }, field)),
-      h('div', { class: 'dialog-foot' }, h('span', { class: 'push' }), button('Cancel', { onclick: () => close() }), h('button', { type: 'submit', class: 'button main' }, 'Save')))]
-  })
-}
-
 // Playback --------------------------------------------------------------------
 
 function playbackPage (deck) {
   const page = new Page()
   const jump = (text, name, label) => small(text, () => deck.act(name), { 'aria-label': label, title: label })
-  const part = h('span')
+  const part = h('span', { class: 'cut' })
   const clear = small('Clear', () => deck.act('loopAB', 'clear'), { class: 'plain' })
   page.follow(() => {
     const [from, to] = [deck.a, deck.b].map(at => clock(at, deck.duration))
-    setText(part, deck.a === null ? 'Repeat a part' : deck.b === null ? `From ${from}` : `${from} to ${to}`)
+    setText(part, deck.a === null ? 'Repeat a part' : deck.b === null ? `Repeats from ${from}` : `Repeats ${from} to ${to}`)
     clear.hidden = deck.a === null && deck.b === null
   })
 
@@ -182,22 +169,23 @@ function playbackPage (deck) {
     bookmarks.replaceChildren(...list.map((mark, i) => h('li', {},
       h('button', { type: 'button', class: 'stop', onclick: () => deck.go(mark.at), 'aria-label': `Go to ${clock(mark.at)}` }, h('time', {}, clock(mark.at, deck.duration))),
       h('input', { type: 'text', class: 'name', value: mark.name, placeholder: `Bookmark ${i + 1}`, 'aria-label': 'Name of this bookmark', maxLength: 200, onchange: event => { mark.name = event.target.value.trim(); deck.setBookmarks(list) }, onkeydown: event => { if (event.key === 'Enter') event.target.blur() } }),
-      h('button', { type: 'button', class: 'tool remove', title: 'Remove', 'aria-label': 'Remove this bookmark', onclick: () => deck.setBookmarks(list.filter(other => other !== mark)) }, icon('remove', 13)))))
+      h('button', { type: 'button', class: 'tool remove', title: 'Remove', 'aria-label': 'Remove this bookmark', onclick: () => deck.setBookmarks(list.filter(other => other !== mark)) }, icon('remove', 12)))))
   })
 
   page.el = h('div', { class: 'page' },
     page.section('Speed', { reset: { when: () => deck.rate !== 1, run: () => deck.setSpeed(1, true) } },
       // Each step to the side doubles or halves, so normal speed sits in the middle.
       page.slider('Speed', { min: -2, max: 2, step: 0.01, middle: 0, reset: 0, show: n => times(Math.round(2 ** n * 20) / 20), get: () => Math.log2(deck.rate), set: n => deck.setSpeed(Math.round(2 ** n * 20) / 20, true) }),
-      page.choice('Speeds', SPEEDS.filter(rate => rate >= 0.5 && rate <= 2 && rate !== 1.75).map(rate => [rate, `${rate}`]), () => deck.rate, value => deck.setSpeed(Number(value), true))),
+      page.choice('Speeds', SPEEDS.filter(rate => rate >= 0.5 && rate <= 2 && rate !== 1.75).map(rate => [rate, times(rate)]), () => deck.rate, value => deck.setSpeed(Number(value), true))),
     page.section('Jump', {},
-      h('div', { class: 'jumps' }, jump('−5 min', 'back300', '5 minutes back'), jump('−1 min', 'back60', '1 minute back'), jump('−3 s', 'back3', '3 seconds back'),
-        jump('+3 s', 'forward3', '3 seconds on'), jump('+1 min', 'forward60', '1 minute on'), jump('+5 min', 'forward300', '5 minutes on')),
+      h('div', { class: 'jumps' }, jump('−5 min', 'back300', '5 minutes back'), jump('−1 min', 'back60', '1 minute back'), jump('−3 sec', 'back3', '3 seconds back'),
+        jump('+3 sec', 'forward3', '3 seconds on'), jump('+1 min', 'forward60', '1 minute on'), jump('+5 min', 'forward300', '5 minutes on')),
       h('div', { class: 'jumps' }, small('Frame back', () => deck.act('frameBack')), small('Frame on', () => deck.act('frame')), small('Go to a time', () => deck.act('goto')))),
     page.section('Repeat', {},
       page.choice('Repeat', LOOPS, () => deck.list.loop, value => deck.act('loop', value)),
       page.toggle('Shuffle', () => deck.list.shuffle, () => deck.act('shuffle')),
-      h('div', { class: 'line ab' }, part, clear, small('Start here', () => deck.act('loopAB', 'a')), small('End here', () => deck.act('loopAB', 'b')))),
+      h('div', { class: 'line' }, part, clear),
+      h('div', { class: 'jumps' }, small('Start here', () => deck.act('loopAB', 'a')), small('End here', () => deck.act('loopAB', 'b')))),
     page.section('Chapters', { when: () => deck.item?.chapters?.length > 0 }, chapters),
     page.section('Bookmarks', {}, bookmarks, small('Add one here', () => deck.act('bookmark'))),
     page.section('Timing', { reset: { when: () => deck.audioDelay !== 0 || deck.subtitles.settings.delay !== 0, run: () => { deck.setAudioDelay(0, true); deck.setSubtitles({ delay: 0 }) } } },
@@ -252,7 +240,7 @@ function soundPage (deck) {
     else if (id !== 'own') own(structuredClone(deck.prefs.presets[id.slice(5)]))
   }
   const keep = small('Save as a preset', async () => {
-    const name = await askName('Save this preset', 'Name')
+    const name = await askDialog({ title: 'Save this preset', label: 'Name', maxLength: 60, go: 'Save', send: text => text })
     if (name) deck.setPref('presets', { ...deck.prefs.presets, [name]: { preamp: now().preamp, bands: [...now().bands] } })
   })
   const forget = small('Remove this preset', () => {
@@ -306,7 +294,7 @@ function picturePage (deck) {
     return page.slider(label, { min, max, step, show, reset: PICTURE[name], get: () => now()[name], set: n => deck.setPicture({ [name]: n }), ...more })
   }
   const flip = (glyph, label, name) => {
-    const el = key(glyph, label, () => deck.setPicture({ [name]: !now()[name] }), { class: 'chip' }, 16)
+    const el = key(glyph, label, () => deck.setPicture({ [name]: !now()[name] }), { class: 'chip' })
     page.follow(() => el.setAttribute('aria-pressed', now()[name]))
     return el
   }
@@ -325,8 +313,8 @@ function picturePage (deck) {
       slide('Zoom', 'zoom', percent, 0.01, { middle: 1 }),
       slide('Left, right', 'panX', n => percent(n), 0.01, { middle: 0, when: () => now().zoom > 1 || now().crop !== 'default' || now().aspect === 'fill' }),
       slide('Up, down', 'panY', n => percent(n), 0.01, { middle: 0, when: () => now().zoom > 1 || now().crop !== 'default' || now().aspect === 'fill' }),
-      h('div', { class: 'line' }, page.choice('Turn', { 0: '0°', 90: '90°', 180: '180°', 270: '270°' }, () => now().rotate, value => deck.setPicture({ rotate: Number(value) })),
-        flip('flipX', 'Flip left and right', 'flipX'), flip('flipY', 'Flip upside down', 'flipY')),
+      h('div', { class: 'line' }, h('span', {}, 'Turn'), page.choice('Turn', { 0: '0°', 90: '90°', 180: '180°', 270: '270°' }, () => now().rotate, value => deck.setPicture({ rotate: Number(value) }))),
+      h('div', { class: 'line' }, h('span', {}, 'Flip'), flip('flipX', 'Flip left and right', 'flipX'), flip('flipY', 'Flip upside down', 'flipY')),
       page.toggle('Mirror', () => now().mirror, mirror => deck.setPicture({ mirror }), 'The left half, reflected on the right')),
     page.section('Colours', { when: film, on: { get: () => now().adjustOn, set: adjustOn => deck.setPicture({ adjustOn }) }, reset: reset(colours) },
       slide('Brightness', 'brightness', percent, 0.01, { middle: 1 }), slide('Contrast', 'contrast', percent, 0.01, { middle: 1 }), slide('Saturation', 'saturation', percent, 0.01, { middle: 1 }),
@@ -363,7 +351,7 @@ function subtitlesPage (deck) {
     before = state
     list.replaceChildren(...choices.map(({ name, choice }) => {
       const on = choice ? deck.isChosen(choice) : deck.words === null
-      return h('li', {}, h('button', { type: 'button', class: 'stop', 'aria-pressed': on, onclick: () => deck.setWords(choice) }, on ? icon('tick', 13, 2) : icon('blank', 13), h('span', { class: 'cut' }, name)))
+      return h('li', {}, h('button', { type: 'button', class: 'stop', 'aria-pressed': on, onclick: () => deck.setWords(choice) }, icon(on ? 'tick' : 'blank', 12), h('span', { class: 'cut' }, name)))
     }))
   })
 
@@ -395,19 +383,18 @@ function infoPage (deck) {
   const facts = rows => h('dl', { class: 'facts' }, rows.filter(([, value]) => value).map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))))
   const part = (title, rows) => h('section', { class: 'part' }, h('header', {}, h('h3', {}, title)), facts(rows))
   const rate = bits => bits ? bits >= 1e6 ? `${(bits / 1e6).toFixed(1)} Mbit/s` : `${Math.round(bits / 1000)} kbit/s` : ''
-  const bytes = n => n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1000)} KB`
   const name = codec => ({ h264: 'H.264', hevc: 'H.265 (HEVC)', av1: 'AV1', vp9: 'VP9', vp8: 'VP8', mpeg4: 'MPEG-4', mpeg2video: 'MPEG-2', ac3: 'Dolby Digital', eac3: 'Dolby Digital Plus', truehd: 'Dolby TrueHD', dts: 'DTS', aac: 'AAC', mp3: 'MP3', flac: 'FLAC', alac: 'Apple Lossless', opus: 'Opus', vorbis: 'Vorbis', subrip: 'SubRip', ass: 'ASS', mov_text: 'MP4 text', hdmv_pgs_subtitle: 'Blu-ray pictures', dvd_subtitle: 'DVD pictures' })[codec] ?? codec
   const rest = h('div')
   const live = h('div', { class: 'live' })
-  let shown = null
+  let shown
   page.follow(() => {
-    const { item } = deck
+    const item = deck.item ?? null
     if (item === shown) return
     shown = item
     if (!item) return rest.replaceChildren(h('p', { class: 'nothing' }, 'Open something to see what is in it.'))
     const { tags } = item
     rest.replaceChildren(
-      part('File', [['Name', item.file], ['Folder', item.folder], ['Size', item.size && bytes(item.size)], ['Length', length(item.duration)], ['Kind', item.container], ['Data rate', rate(item.bitrate)]]),
+      part('File', [['Name', item.file], ['Folder', item.folder], ['Size', item.size && size(item.size)], ['Length', length(item.duration)], ['Kind', item.container], ['Data rate', rate(item.bitrate)]]),
       ...(tags && Object.values(tags).some(Boolean) ? [part('Tags', [['Title', tags.title], ['Artist', tags.artist], ['Album', tags.album], ['Year', tags.year], ['Genre', tags.genre], ['Track', tags.track]])] : []),
       ...item.videos.map(track => part('Picture', [['Kind', name(track.codec)], ['Size', `${track.width} × ${track.height}`], ['Frames', track.fps && `${Number(track.fps.toFixed(3))} a second`], ['Colour', [track.bits && `${track.bits} bit`, track.hdr && 'HDR'].filter(Boolean).join(', ')], ['Scan', track.interlaced && 'Interlaced'], ['Data rate', rate(track.bitrate)], ['Language', language(track.language)], ['Title', track.title]])),
       ...item.audios.map((track, i) => part(item.audios.length > 1 ? `Sound ${i + 1}` : 'Sound', [['Kind', name(track.codec)], ['Speakers', speakers(track.channels)], ['Quality', [track.rate && `${track.rate / 1000} kHz`, track.bits && `${track.bits} bit`].filter(Boolean).join(', ')], ['Data rate', rate(track.bitrate)], ['Language', language(track.language)], ['Title', track.title]])),
@@ -419,8 +406,8 @@ function infoPage (deck) {
     const film = !deck.music
     const values = [
       film && ['Picture', now.copied ? 'Played as it is' : `Converted${now.encoder ? ` with ${now.encoder}` : ''}`],
-      film && ['Frames shown', `${now.decoded ?? 0}`], film && ['Frames missed', `${now.dropped ?? 0}`],
-      ['Loaded ahead', `${Math.max(0, now.bufferedAhead ?? 0).toFixed(1)} sec`], ['Read so far', bytes(now.bytes ?? 0)]
+      film && ['Frames shown', count(now.decoded ?? 0)], film && ['Frames missed', count(now.dropped ?? 0)],
+      ['Loaded ahead', `${Math.max(0, now.bufferedAhead ?? 0).toFixed(1)} sec`], ['Read so far', size(now.bytes ?? 0)]
     ].filter(Boolean)
     const old = live.querySelectorAll('dd')
     if (old.length === values.length) return values.forEach(([, value], i) => setText(old[i], value))
@@ -441,31 +428,28 @@ export function buildDrawer (deck) {
     picture: picturePage(deck), subtitles: subtitlesPage(deck), info: infoPage(deck)
   }
   const watchers = []
-  const slider = h('i', { class: 'tab-slider' })
-  const tabs = TABS.map(([id, glyph, label]) => h('button', { type: 'button', role: 'tab', id: `tab-${id}`, title: label, 'aria-label': label, 'aria-controls': `page-${id}`, onclick: () => drawer.open(id) }, icon(glyph, 16, 1.5), h('span', {}, label)))
-  const strip = h('div', { class: 'tab-strip', role: 'tablist', 'aria-label': 'Panels' }, slider, tabs)
+  const row = tabs(TABS.map(([id, glyph, label]) => [id, icon(glyph), h('span', {}, label)]), id => drawer.open(id), { role: 'tablist', 'aria-label': 'Panels' })
+  for (const [id, , label] of TABS) {
+    const tab = row.buttons.get(id)
+    Object.assign(tab, { id: `tab-${id}`, title: label, ariaLabel: label })
+    tab.setAttribute('aria-controls', `page-${id}`)
+  }
   const body = h('div', { class: 'pages' }, Object.entries(pages).map(([id, page]) => {
     Object.assign(page.el, { id: `page-${id}`, role: 'tabpanel', hidden: true })
     page.el.setAttribute('aria-labelledby', `tab-${id}`)
     return page.el
   }))
-  el.append(h('div', { class: 'drawer-head' }, strip, h('button', { type: 'button', class: 'tool remove', title: 'Close', 'aria-label': 'Close the panel', onclick: () => drawer.close() }, icon('remove', 15))), body)
+  el.append(h('div', { class: 'drawer-head' }, row.el, h('button', { type: 'button', class: 'tool remove', title: 'Close', 'aria-label': 'Close the panel', onclick: () => drawer.close() }, icon('remove'))), body)
   el.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault() })
-  strip.addEventListener('keydown', event => {
+  row.el.addEventListener('keydown', event => {
     const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
     if (!by) return
     event.preventDefault()
     const at = TABS.findIndex(([id]) => id === drawer.tab)
-    drawer.open(TABS[(at + by + TABS.length) % TABS.length][0])
-    tabs[(at + by + TABS.length) % TABS.length].focus()
+    const [next] = TABS[(at + by + TABS.length) % TABS.length]
+    drawer.open(next)
+    row.buttons.get(next).focus()
   })
-
-  function place () {
-    const on = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
-    if (!on) return
-    slider.style.width = `${on.offsetWidth}px`
-    slider.style.transform = `translateX(${on.offsetLeft}px)`
-  }
 
   let queued = false
   const update = () => {
@@ -491,15 +475,14 @@ export function buildDrawer (deck) {
       if (id !== 'playlist') drawer.last = id
       document.body.classList.add('has-drawer')
       el.inert = false
-      for (const [i, [name]] of TABS.entries()) {
-        tabs[i].setAttribute('aria-selected', name === id)
-        tabs[i].tabIndex = name === id ? 0 : -1
+      row.choose(id)
+      for (const [name] of TABS) {
+        row.buttons.get(name).tabIndex = name === id ? 0 : -1
         pages[name].el.hidden = name !== id
       }
       const page = pages[id]
       page.update()
       page.shown?.()
-      place()
       if (before) {
         const right = TABS.findIndex(([name]) => name === id) > TABS.findIndex(([name]) => name === before)
         play(page.el, { opacity: [0, 1], transform: [`translateX(${right ? 18 : -18}px)`, 'none'] }, { duration: 220 })
@@ -515,6 +498,5 @@ export function buildDrawer (deck) {
       for (const fn of watchers) fn(null)
     }
   }
-  new ResizeObserver(place).observe(strip)
   return drawer
 }

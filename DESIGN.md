@@ -9,7 +9,7 @@ This page is the reason behind the look. The look itself lives in four places:
 | `src/ui/theme.css` | Every colour, size, corner, shadow and speed, set once by name, and the shared parts made from them |
 | `src/ui/kit.js` | The functions that make those parts |
 | `design/kit/` | The UI kit: the logo, every name and part, when to use it, its code, the water, the whole app with sample torrents and the player with a sample film. Open it with `npm run kit` |
-| `test/design.test.js` | Fails if something strays: a colour without a name, teal, words that are hard to read, a gap in the dark theme |
+| `test/design.test.js` | Fails if something strays: a colour without a name, a size, gap or corner off the scale without a reason beside it, an odd icon size, an alert that doesn't start with "Couldn't", teal, words that are hard to read, a gap in the dark theme |
 
 **Something new?** Look in the kit first. If a part is there, use it. If not, build it from the names in `theme.css`. If a second screen needs it too, move it to `kit.js` and `theme.css`, and add it to `design/kit/parts.js` (or `tokens.js` for a new name).
 
@@ -114,7 +114,7 @@ A button that can't be used yet is grey with grey words, whatever its colour is 
 - **Small messages.** A white pill at the bottom of the window, for a finished download or a copied link. It goes away by itself, and waits while the pointer or the keyboard is on its button. The news comes first ("Finished: name"), so a long name can't push it out.
 - **Cloud.** On finished torrents only. An arrow into a cloud, a square in a circle while copying, then a green cloud with a tick once the copy is made.
 - **Speeds.** An orange arrow for down, a grey one for up, with the number in dark text. Each has a fixed place, so nothing beside it moves when the number changes.
-- **Sheets** (add, confirm, settings). Title at the top left, buttons in a pale footer, main button on the right, Cancel to its left. All are 480 px wide.
+- **Sheets** (add, confirm, settings). Title at the top left, buttons in a pale footer, main button on the right, Cancel to its left. All are 480 px wide, but for the player's list of keys, which has columns. A long list of files scrolls by itself, so what is under it stays in sight.
 - **Drop area.** A dashed orange line around the window, pale orange inside, one round mark and a few words. The same in both windows.
 - **Alerts** (remove, errors). Narrow and centred with the app icon and stacked buttons, like the Mac's own. Cancel is always the last one.
 - **Right-click menu.** The same actions as the row's buttons, plus "Copy magnet link". The chosen line is pale orange with dark orange words. There is only ever one, whether you use the pointer or the keys. From the keyboard it opens with Shift F10 or Control Return.
@@ -162,7 +162,7 @@ The two curves are `--spring` and `--glide` in `theme.css`; `play()` in `kit.js`
 Write as you would speak to a friend who has never used a torrent.
 
 - Say what happened, then what to do: "There isn't enough space in this folder. Free up 3.9 GB or choose another one."
-- Titles of alerts start with what didn't work: "Couldn't add that torrent". No "Error", no codes, no "Oops", no exclamation marks.
+- Titles of alerts start with "Couldn't" and what didn't work: "Couldn't add that torrent". No "Error", no codes, no "Oops", no exclamation marks.
 - A button says what it does: "Keep files", "Move files to Trash". Not "OK" or "Yes", unless there is only one button.
 - Only the first word has a capital. No full stop on buttons, titles or status lines, unless there are two sentences. Then both have one.
 - No words from inside the app: "Finding the file list", not "Fetching metadata". *Seeder*, *leecher* and *ratio* are kept, with an explanation when you point at them.
@@ -240,7 +240,7 @@ On the worst scene, a white film, words have at least 4.5 to 1 and controls 3 to
 
 ### Sizes
 
-Words follow the table above: 13 px, 12 px for the second level. The numbers under the equaliser are 11 px. Only a song’s name is bigger, 20 to 46 px with the window. Buttons on glass are 32 px, play is 42 px, and nothing you can click is smaller than 26 px. The smallest window is 480 by 270 px.
+Words follow the table above: 13 px, 12 px for the second level. The numbers under the equaliser are 11 px. Only a song’s name is bigger, 20 to 46 px with the window. Buttons on glass are 32 px, play is 42 px, and nothing you can click is smaller than 26 px. Icons are 16 px as elsewhere, but the 10 second buttons have a number inside, so they are 22 px. The smallest window is 480 by 270 px.
 
 ### Movement in the player
 
