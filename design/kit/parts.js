@@ -1,7 +1,7 @@
 // Every shared part, when to use it, and how to make it. The kit page and the
 // design system page are both made from this list, so there is one place to add to.
 
-import { alertBox, button, h, icon, logo, notice, showDialog, showMenu, toast } from '../../src/ui/kit.js'
+import { alertBox, askDialog, button, h, icon, logo, notice, searchField, showMenu, tabs, toast } from '../../src/ui/kit.js'
 
 /** The code of a part, as it should be written in the app. */
 export function codeOf (make) {
@@ -48,8 +48,10 @@ export const PARTS = [
     words: 'Changes in Settings take effect straight away. There is no Save button.',
     parts: [
       part('Field', 'Field', 'The name sits above. The grey example shows the shape, not instructions.', () => h('label', { class: 'field' }, 'Magnet link', h('input', { type: 'text', placeholder: 'magnet:?' }))),
-      part('WrongField', 'Wrong answer', 'A red edge, one shake, and words that say what to do.', () => h('label', { class: 'field' }, 'Magnet link', h('input', { type: 'text', class: 'wrong', value: 'ubuntu please' }), notice('That isn’t a magnet link. It should start with “magnet:?”.'))),
+      part('WrongField', 'Wrong answer', 'A red edge, one shake, and words that say what to do.', () => h('label', { class: 'field' }, 'Magnet link', h('input', { type: 'text', class: 'wrong', value: 'ubuntu please' }), notice('That isn’t a magnet link. It should start with magnet:?'))),
       part('Warning', 'Low space and other warnings', 'You can still go on.', () => notice('There isn’t enough space in this folder. Free up 3.9 GB or choose another one.', 'warn')),
+      part('SearchField', 'Search', 'Above a list. It shows what matches while you type, and Escape empties it.', () => searchField('Search torrents', words => console.log(words))),
+      part('Choices', 'Row of choices', 'One of a few, such as the filters above the list or the pages of a panel. A pale pill slides to the chosen one.', () => tabs([['all', 'All', h('span', { class: 'count' }, '12')], ['downloading', 'Downloading', h('span', { class: 'count' }, '3')], ['finished', 'Finished', h('span', { class: 'count' }, '9')]], id => console.log(id), { 'aria-label': 'Show' }).el),
       part('TickBox', 'Tick box', 'Choosing things from a list.', () => [
         h('input', { type: 'checkbox', checked: true, 'aria-label': 'Ticked' }),
         h('input', { type: 'checkbox', indeterminate: true, 'aria-label': 'Some ticked' }),
@@ -66,11 +68,14 @@ export const PARTS = [
     title: 'Dialogs and menus',
     words: 'A dialog asks. A menu offers. A small message tells, and leaves by itself.',
     parts: [
-      part('Dialog', 'Dialog', 'Something to fill in or choose. Title top left, buttons in a pale footer, main button on the right.', () => button('Show a dialog', {
-        onclick: () => showDialog('', close => [
-          h('div', { class: 'dialog-body' }, h('h2', {}, 'Add a torrent'), h('label', { class: 'field' }, 'Magnet link', h('input', { type: 'text', placeholder: 'magnet:?' }))),
-          h('div', { class: 'dialog-foot' }, h('span', { class: 'push' }), button('Cancel', { onclick: () => close() }), button('Continue', { class: 'main', onclick: () => close() }))
-        ])
+      part('Dialog', 'Dialog', 'Something to fill in or choose. Title top left, buttons in a pale footer, main button on the right. This one asks for one thing; for more, use showDialog.', () => button('Show a dialog', {
+        onclick: () => askDialog({
+          title: 'Add a torrent',
+          label: 'Magnet link',
+          placeholder: 'magnet:?',
+          go: 'Continue',
+          send: text => { if (!text.startsWith('magnet:')) throw new Error('That isn’t a magnet link. It should start with magnet:?') }
+        })
       })),
       part('Alert', 'Alert', 'Something went wrong, or a question with two or three answers.', () => button('Show an alert', {
         onclick: () => alertBox('Couldn’t add that torrent', 'It’s already in your list.')

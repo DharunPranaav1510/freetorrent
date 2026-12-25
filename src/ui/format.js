@@ -94,11 +94,11 @@ export function status (row, home) {
       return `${who}, sent back ${size(row.uploaded)}${row.goal ? ` of ${size(row.goal)}` : ''}`
     }
     case 'paused': return 'Paused'
-    case 'done': return row.held ? `Downloaded. ${HELD[row.held]}` : 'Downloaded'
+    case 'done': return row.held ? `Downloaded. ${HELD[row.held]}.` : 'Downloaded'
     case 'error': return row.error
     case 'kept': return `Saved in ${shortPath(row.dir, home)}`
-    case 'part': return `Not finished. Saved in ${shortPath(row.dir, home)}`
-    case 'away': return `Can’t find ${shortPath(row.dir, home)}. If it’s on another disk, connect it`
+    case 'part': return `Not finished. Saved in ${shortPath(row.dir, home)}.`
+    case 'away': return `Can’t find ${shortPath(row.dir, home)}. If it’s on another disk, connect it.`
     default: return ''
   }
 }

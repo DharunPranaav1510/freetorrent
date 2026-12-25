@@ -138,11 +138,12 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* Numbers of one width, so they don't jump about. "font" would switch it off again. */
+*, ::before, ::after { font-variant-numeric: tabular-nums !important; }
 [hidden] { display: none !important; }
 
 body {
   font: var(--t-body);
-  font-variant-numeric: tabular-nums;
   letter-spacing: -0.005em;
   color: var(--ink);
   background: var(--white);
@@ -155,6 +156,7 @@ button, input, select { font: inherit; color: inherit; letter-spacing: inherit; 
 ul { list-style: none; }
 svg { display: block; flex: none; pointer-events: none; }
 .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cut.two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; } /* On two lines at most. */
 
 :focus { outline: none; }
 :focus-visible, .show-focus { outline: 2px solid var(--orange-hover); outline-offset: 2px; }
@@ -215,6 +217,22 @@ svg { display: block; flex: none; pointer-events: none; }
 /* The sign and the name, together at the start of a window's top bar. */
 .brand { display: flex; align-items: center; gap: var(--s2); font: var(--t-title); font-weight: 700; letter-spacing: var(--tight); }
 .logo { color: var(--orange); }
+
+/* Choices and search ----------------------------------------------------- */
+
+/* A row of choices, made by tabs() in kit.js. A pale pill slides to the chosen one. */
+.tabs { position: relative; display: flex; }
+.slider { position: absolute; left: 0; top: 0; height: var(--h-small); border-radius: var(--pill); background: var(--peach); transition: transform var(--glide), width var(--glide); }
+.tab { position: relative; flex: none; display: flex; align-items: center; gap: var(--gap-icon); height: var(--h-small); padding: 0 var(--s3); border: 0; border-radius: var(--pill); background: none; color: var(--soft); font: var(--t-small); font-weight: 500; white-space: nowrap; transition: color var(--quick), transform var(--spring); }
+.tab:hover { color: var(--ink); }
+.tab[aria-pressed="true"], .tab[aria-selected="true"] { color: var(--orange-ink); }
+.count { font-weight: 400; }
+
+/* Made by searchField() in kit.js. */
+.search { display: flex; align-items: center; gap: var(--gap-icon); height: var(--h-small); padding: 0 var(--s2); border-radius: var(--pill); background: var(--mist); box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); transition: width var(--glide), box-shadow var(--quick), background var(--quick); }
+.search:focus-within { background: var(--white); box-shadow: inset 0 0 0 1px var(--orange), 0 0 0 3px var(--glow); }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: var(--size-small); user-select: text; }
+.search input::placeholder { color: var(--soft); }
 
 /* Marks and speeds ------------------------------------------------------ */
 
@@ -295,6 +313,10 @@ dialog::backdrop { background: var(--scrim); }
 .notice svg { margin-top: 1px; color: var(--bad); }
 .notice.warn svg { color: var(--wait); }
 
+/* A list of files gives way first, so what is under it stays in sight. */
+.dialog-body:has(.files), .dialog-body > :has(> .files) { display: flex; flex-direction: column; }
+.dialog-body:has(.files) > * { flex: none; }
+.dialog-body > :has(> .files) { flex: 0 1 auto; min-height: 92px; }
 dialog .files { max-height: 260px; overflow-y: auto; margin-top: var(--s4); }
 .save-to { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s3); }
 .save-to .cut { flex: 1; font-weight: 500; }
@@ -310,6 +332,7 @@ dialog.alert { width: 288px; text-align: center; }
 
 /* Settings */
 .group { margin-top: var(--s4); padding: 0 var(--s3); border-radius: var(--r-list); background: var(--mist); }
+.group:empty { display: none; }
 .setting { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: var(--s1) 0; }
 .setting + .setting { border-top: 1px solid var(--line); }
 .setting > :first-child { flex: 1; min-width: 0; }
@@ -338,8 +361,8 @@ dialog.alert { width: 288px; text-align: center; }
 
 /* Right-click menu ------------------------------------------------------- */
 
-.menu { position: fixed; z-index: 30; min-width: 190px; padding: var(--s1); border-radius: var(--r-list); background: var(--white); box-shadow: var(--float); transform-origin: top left; }
-.menu button { display: flex; align-items: center; gap: var(--s2); width: 100%; height: var(--h-small); padding: 0 var(--s2); border: 0; border-radius: var(--r-small); background: none; text-align: left; }
+.menu { position: fixed; z-index: 30; min-width: 190px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; padding: var(--s1); border-radius: var(--r-list); background: var(--white); box-shadow: var(--float); transform-origin: top left; }
+.menu button { flex: none; display: flex; align-items: center; gap: var(--s2); width: 100%; height: var(--h-small); padding: 0 var(--s2); border: 0; border-radius: var(--r-small); background: none; text-align: left; }
 .menu button svg { color: var(--soft); }
 .menu button:focus, .menu button.is-hover { background: var(--peach); color: var(--orange-ink); outline: none; }
 .menu button:active { background: var(--line); }
@@ -352,6 +375,13 @@ dialog.alert { width: 288px; text-align: center; }
 .toast { display: flex; align-items: center; gap: var(--s2); max-width: min(440px, calc(100vw - 40px)); height: 40px; padding: 0 var(--s4) 0 var(--s2); border-radius: var(--pill); background: var(--white); box-shadow: var(--float); font-weight: 500; pointer-events: auto; }
 .toast .mark { flex: none; width: 24px; height: 24px; background: var(--good-tint); color: var(--good); }
 .toast .link { flex: none; }
+
+/* Dropping ---------------------------------------------------------------- */
+
+/* Over a window while something is dragged in. */
+.drop { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s6); background: var(--white); font: var(--t-large); font-weight: 700; letter-spacing: var(--tight); text-align: center; pointer-events: none; }
+.drop::before { content: ""; position: absolute; inset: var(--edge); z-index: -1; border: 2px dashed var(--orange); border-radius: var(--r-dialog); background: var(--peach); }
+.drop .mark { width: 56px; height: 56px; background: var(--orange); color: var(--on-orange); }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition: none !important; animation: none !important; }

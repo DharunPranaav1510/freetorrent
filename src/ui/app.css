@@ -22,16 +22,13 @@
 /* Filters --------------------------------------------------------------- */
 
 .filters { flex: none; display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--edge); border-bottom: 1px solid var(--line); }
-.tabs { position: relative; display: flex; margin-right: auto; }
-.slider { position: absolute; left: 0; top: 0; height: var(--h-small); border-radius: var(--pill); background: var(--peach); transition: transform var(--glide), width var(--glide); }
-.tab { position: relative; display: flex; align-items: center; gap: var(--s1); height: var(--h-small); padding: 0 var(--s3); border: 0; border-radius: var(--pill); background: none; color: var(--soft); font-size: 12px; font-weight: 500; transition: color var(--quick), transform var(--spring); }
-.tab:hover { color: var(--ink); }
-.tab[aria-pressed="true"] { color: var(--orange-ink); }
-.count { font-weight: 400; }
-.search { display: flex; align-items: center; gap: var(--s1); width: 150px; height: var(--h-small); padding: 0 var(--s2); border-radius: var(--pill); background: var(--mist); box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); transition: width var(--glide), box-shadow var(--quick), background var(--quick); }
-.search:focus-within { width: 210px; background: var(--white); box-shadow: inset 0 0 0 1px var(--orange), 0 0 0 3px var(--glow); }
-.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 12px; user-select: text; }
-.search input::placeholder { color: var(--soft); }
+.filters .tabs { margin-right: auto; }
+.filters .search { width: 150px; min-width: 76px; } /* Room for the word "Search". */
+.filters .search:focus-within { width: 210px; }
+.filters .button { flex: none; }
+/* When it doesn't all fit, "Pause all" is only its icon. */
+.filters.tight .button { padding: 0; width: var(--h-small); }
+.filters.tight .button span { display: none; }
 .none { flex: 1; display: grid; place-content: center; padding: 0 var(--s6) var(--s6); overflow-wrap: anywhere; color: var(--soft); text-align: center; }
 
 /* List ------------------------------------------------------------------ */
@@ -108,21 +105,16 @@
 .file .link { flex: none; width: 38px; text-align: right; }
 .saved { margin-top: var(--s2); color: var(--soft); font: var(--t-small); }
 
-/* Dropping --------------------------------------------------------------- */
-
-.drop { position: absolute; inset: var(--h-bar) 0 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); background: var(--white); font: var(--t-large); font-weight: 700; letter-spacing: var(--tight); pointer-events: none; }
-.drop::before { content: ""; position: absolute; inset: var(--edge); z-index: -1; border: 2px dashed var(--orange); border-radius: var(--r-dialog); background: var(--peach); }
-.drop .mark { width: 56px; height: 56px; background: var(--orange); color: var(--on-orange); }
+.drop { top: var(--h-bar); }
 
 /* Smallest window -------------------------------------------------------- */
 
 @media (max-width: 700px) {
   .foot { gap: var(--s3); }
   .foot .more { display: none; } /* It is in the open row too. */
-  .search { width: 96px; min-width: 60px; }
-  .search:focus-within { width: 128px; }
-  .filters .button, .tab { flex: none; }
-  .tab { padding: 0 6px; }
+  .filters .search { width: 96px; }
+  .filters .search:focus-within { width: 128px; }
+  .tab { padding: 0 var(--s2); }
 }
 
 @media (prefers-reduced-motion: reduce) {
