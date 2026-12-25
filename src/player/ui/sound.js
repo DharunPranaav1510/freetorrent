@@ -513,8 +513,8 @@ export class Sound extends EventTarget {
     this.resting = setTimeout(() => { if (this.video.paused || this.video.ended) this.context.suspend() }, REST)
   }
 
-  /** Looks only once someone asks, because looking can make macOS ask for the
-      microphone. Playing through the Mac's own choice never needs the list. */
+  /** Looks only once someone asks. Looking starts a program of its own for
+      cameras, and playing through the Mac's own choice never needs the list. */
   async outputs () {
     if (!this.looking) {
       this.looking = this.findOutputs()
