@@ -32,6 +32,7 @@ const stage = globalThis.stage = {
   choose: [], // What is picked in the next open or save dialog. Nothing means Cancel.
   answer: 0, // The button that is pressed in the Mac's own question.
   did: [], // Everything the app asked for, in order.
+  farDisk: false, // Whether OneDrive is on another disk, where a copy takes its time.
   take: () => stage.did.splice(0),
   list: () => BrowserWindow.getAllWindows().find(one => !one.webContents.getURL().startsWith('undertow-player:')),
   player: () => BrowserWindow.getAllWindows().find(one => one.webContents.getURL().startsWith('undertow-player:'))
@@ -93,6 +94,11 @@ cp.execFile = (file, args, ...rest) => {
   stdin.on('data', data => { typed += data })
   setTimeout(() => rest.at(-1)(null, PROGRAMS[file](args, typed), ''), 50)
   return { stdin }
+}
+const { copyFile } = fs.promises
+fs.promises.copyFile = async (from, to, mode) => {
+  if (stage.farDisk && mode & fs.constants.COPYFILE_FICLONE_FORCE) throw Object.assign(new Error('Another disk'), { code: 'EXDEV' })
+  return copyFile(from, to, mode)
 }
 syncBuiltinESMExports()
 

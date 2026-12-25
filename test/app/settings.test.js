@@ -141,9 +141,9 @@ test('app 24. the anonymous log is only kept when it is switched on, and holds n
   await app.add(secret)
   await page.press('Settings')
   await says('Download log', 'on this Mac only')
+  await until(async () => /\nfinish,[0-9a-f]{8},/.test(await fs.readFile(file, 'utf8')), 'the line about the end of it')
   const text = await fs.readFile(file, 'utf8')
   assert.match(text, /^event,download,started/)
-  assert.match(text, /\nfinish,[0-9a-f]{8},/)
   for (const clue of ['Private', secret.id, '127.0.0.1', '123457', '0.123457', app.home]) assert.equal(text.includes(clue), false, clue)
 
   await app.take()
