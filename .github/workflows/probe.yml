@@ -1,0 +1,37 @@
+# Temporary: how a film's sound starts after macOS asked about the microphone.
+name: Probe
+on:
+  push:
+    branches: [claude/finish-undertow-i384ju]
+    paths: [.github/probe/**, .github/workflows/probe.yml]
+permissions:
+  contents: read
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [as-is, clock, once]
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: python3 .github/probe/sound.py ${{ matrix.way }}
+      - run: npm run build
+      - run: |
+          cp -R dist/*/Undertow.app /Applications/
+          mkdir -p ~/films ~/Library/Application\ Support/Undertow
+          /Applications/Undertow.app/Contents/Resources/ffmpeg/ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=25:duration=100 -f lavfi -i sine=duration=100 -pix_fmt yuv420p -c:v libx264 -c:a aac ~/films/film.mp4
+          echo '{"version":1,"settings":{"log":false,"careful":false},"records":[]}' > ~/Library/Application\ Support/Undertow/state.json
+          for wait in 10 3 25; do
+            echo "=== an answer after $wait seconds"
+            node .github/probe/watch.mjs $wait
+            sleep 4; pkill -f MacOS/Undertow || true; sleep 2
+            tccutil reset Microphone in.dharun.undertow
+          done
