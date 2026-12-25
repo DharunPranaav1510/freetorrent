@@ -8,7 +8,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { coverIn, decodeText, describe, fontsIn, isList, isMedia, isSubtitle, MEDIA_EXTENSIONS, readList, subLanguage, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS, writeList } from './describe.js'
-import { attachment, audioArgs, clipArgs, cover, probe, run, SHIFT, stopAll, stopStreams, stream, subsArgs, subsFromText, supArgs, thumbArgs, videoStream } from './ffmpeg.js'
+import { attachment, audioArgs, clipArgs, cover, measure, probe, run, SHIFT, stopAll, stopStreams, stream, subsArgs, subsFromText, supArgs, thumbArgs, videoStream } from './ffmpeg.js'
 import { Library } from './library.js'
 import { playerMenu as menuTemplate } from './menu.js'
 
@@ -134,6 +134,23 @@ function seconds (ask, entry) {
 
 const within = (value, least, most) => Math.min(most, Math.max(least, Number(value) || 0))
 
+// These kinds of file have nowhere to write down how long they are, so what
+// FFmpeg says is a guess by their first moments, which can be five times too long.
+const GUESSED = /^(aac|ac3|dts|eac3|loas|m4v|mp3|mpegvideo)$/
+
+/** Some recordings don't say how long they are. The one that is played is read
+ *  to its end, to find out. */
+function findLength (id, entry) {
+  const { path: file, item, info } = entry
+  if (entry.measured || (item.duration && !GUESSED.test(info.format.format_name))) return
+  entry.measured = true
+  measure(file, item.videos[0] ?? item.audios[0], item.start).then(duration => {
+    if (!(duration > 0) || Math.abs(duration - item.duration) < 0.5) return
+    item.duration = duration
+    tell({ type: 'length', id, duration })
+  }).catch(() => {}) // The window goes by what it has loaded until then.
+}
+
 async function media ([id, kind, part], ask, signal) {
   const entry = files.get(id)
   if (!entry) return nothing()
@@ -144,6 +161,7 @@ async function media ([id, kind, part], ask, signal) {
     const video = item.videos.find(({ index }) => index === Number(ask.get('track'))) || (ask.has('track') ? null : item.videos[0])
     if (!video) return nothing()
     current = id
+    findLength(id, entry)
     const burn = item.subs.find(({ index, kind }) => ask.has('burn') && kind !== 'text' && index === Number(ask.get('burn')))
     const choice = { at: seconds(ask, entry), copy: ask.get('copy') !== '0', deinterlace: ask.get('deinterlace') === '1', burn: burn ? burn.index : null, burnDelay: within(ask.get('burnDelay'), -60, 60), hdr: ask.get('hdr') === '1', begin: item.start, format: entry.info.format.format_name }
     const { body, encoder } = await videoStream(file, video, choice, newest('video', signal))
@@ -153,9 +171,10 @@ async function media ([id, kind, part], ask, signal) {
     const audio = item.audios.find(({ index }) => index === Number(ask.get('track'))) || (ask.has('track') ? null : item.audios[0])
     if (!audio) return nothing()
     current = id
+    findLength(id, entry)
     // Sound that is played late begins a little before zero, with silence.
     const early = within(ask.get('at'), -SHIFT + 1, 0)
-    return respond(await stream(audioArgs(file, audio, { at: early || seconds(ask, entry), pitch: within(ask.get('pitch'), -12, 12), begin: item.start }), newest('audio', signal)), 'audio/mp4')
+    return respond(await stream(audioArgs(file, audio, { at: early || seconds(ask, entry), pitch: within(ask.get('pitch'), -12, 12), begin: item.start, format: entry.info.format.format_name }), newest('audio', signal)), 'audio/mp4')
   }
   if (kind === 'thumb') return thumb(id, entry, ask, signal)
   if (kind === 'cover') return coverOf(entry, signal)

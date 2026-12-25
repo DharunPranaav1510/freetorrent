@@ -437,6 +437,15 @@ export class Deck extends EventTarget {
 
   #burn () { this.source.setBurn(this.burnt?.index ?? null, this.subtitles.settings.delay) }
 
+  /** Comes a little later for recordings that don't say how long they are. */
+  setLength (id, duration) {
+    const item = this.list.get(id)
+    if (!item) return
+    item.duration = duration
+    if (item === this.item) this.source.setLength(duration)
+    this.emit('list')
+  }
+
   addSubFiles (id, subFiles) {
     const item = this.list.get(id)
     if (!item) return
