@@ -112,7 +112,10 @@ export class Page {
   words (selector) { return this.run(`selector => find(selector).map(el => el.innerText.replace(/\\s+/g, ' ').trim())`, selector) }
   async sees (selector, words) { return (await this.run('(selector, words) => find(selector, words).length', selector, words)) > 0 }
   async wait (selector, words, ms) { await until(() => this.sees(selector, words), `“${words ?? selector}”`, ms) }
-  async gone (selector, words, ms) { await until(async () => !await this.sees(selector, words), `“${words ?? selector}” to go`, ms) }
+  async gone (selector, words, ms) {
+    await until(async () => !await this.sees(selector, words), `“${words ?? selector}” to go`, ms)
+    await sleep(60) // Keys go to the window again from the next frame on.
+  }
 
   /** The middle of it, once it has stopped moving and nothing is in front of it. */
   async spot (selector, words) {
