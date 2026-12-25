@@ -10,11 +10,13 @@ import { makeWorld, open, problem, sleep, until } from './drive.js'
 
 const skip = problem
 let world, app, page
+const reduceMotion = on => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] })
 before(async () => {
   if (skip) return
   world = await makeWorld()
   app = await open()
   page = app.page
+  await reduceMotion(false) // Some computers in the cloud have it on.
 })
 after(async () => { await app?.close(); await world?.close() })
 
@@ -41,11 +43,11 @@ test('app 60. the water rests, moves when it is touched, and settles again', { s
 })
 
 test('app 61. with Reduce Motion the water keeps still', { skip }, async () => {
-  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  await reduceMotion(true)
   const { x, y } = await page.spot('#wave')
   await page.clickAt(x, y)
   for (let i = 0; i < 5; i++) assert.equal(await moves(), 0)
-  await page.send('Emulation.setEmulatedMedia', { features: [] })
+  await reduceMotion(false)
 })
 
 /** What is cut off, pushed out of the window or can't be named. */
@@ -68,7 +70,7 @@ const fits = async name => {
 
 test('app 62. the smallest window shows every dialog whole, with a name for every button', { skip }, async () => {
   await app.main(() => {
-    const [window] = electron.BrowserWindow.getAllWindows()
+    const window = stage.list()
     window.setSize(300, 200) // It can’t be this small.
     window.setSize(...window.getMinimumSize())
   })

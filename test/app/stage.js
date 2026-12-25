@@ -32,7 +32,9 @@ const stage = globalThis.stage = {
   choose: [], // What is picked in the next open or save dialog. Nothing means Cancel.
   answer: 0, // The button that is pressed in the Mac's own question.
   did: [], // Everything the app asked for, in order.
-  take: () => stage.did.splice(0)
+  take: () => stage.did.splice(0),
+  list: () => BrowserWindow.getAllWindows().find(one => !one.webContents.getURL().startsWith('undertow-player:')),
+  player: () => BrowserWindow.getAllWindows().find(one => one.webContents.getURL().startsWith('undertow-player:'))
 }
 const did = (...what) => stage.did.push(what)
 

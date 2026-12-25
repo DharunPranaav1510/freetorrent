@@ -24,10 +24,10 @@ test('app 40. closing the window keeps downloads going, and the Dock brings it b
   await app.add(done)
   await app.add(slow, { wait: false })
   await app.is('Slow.bin', 'downloading')
-  await app.main(() => { electron.BrowserWindow.getAllWindows()[0].close() })
-  assert.equal(await app.main(() => electron.BrowserWindow.getAllWindows()[0].isVisible()), false)
+  await app.main(() => { stage.list().close() })
+  assert.equal(await app.main(() => stage.list().isVisible()), false)
   await app.main(() => { electron.app.emit('activate', {}, false) })
-  assert.equal(await app.main(() => electron.BrowserWindow.getAllWindows()[0].isVisible()), true)
+  assert.equal(await app.main(() => stage.list().isVisible()), true)
   await app.is('Slow.bin', 'downloading')
 })
 
@@ -62,7 +62,7 @@ test('app 43. when the part that downloads stops, it starts again by itself', { 
 })
 
 test('app 44. a reloaded or crashed window comes back with the list', { skip }, async () => {
-  await app.main(() => { electron.BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer() })
+  await app.main(() => { stage.list().webContents.forcefullyCrashRenderer() })
   await until(async () => (page = await app.list()) && (await app.rows()).length === 3, 'the list', 20_000)
 })
 

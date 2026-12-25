@@ -280,6 +280,7 @@ class App {
 
   async list () {
     this.page = await this.window('/ui/index.html')
+    if (MAC) await this.main(() => electron.app.focus({ steal: true })) // As after a double-click.
     await until(() => this.page.run('() => Boolean(document.querySelector("#empty").checkVisibility() || document.querySelector(".row") || document.querySelector("dialog[open]"))'), 'the list')
     return this.page
   }
