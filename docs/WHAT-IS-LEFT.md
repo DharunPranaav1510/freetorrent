@@ -19,15 +19,24 @@ For whoever works on Undertow next, a person or an AI. Written on 25 December 20
 
 ## What GitHub's Macs have shown
 
-At 4836f7c, before pull requests 5 to 8 went in, the whole of `use-app.js` passed on macOS 15 with Intel, macOS 15 with Apple Silicon and macOS 26 with Apple Silicon. The run of the combined version, 75b9a67, is [51724452519](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51724452519). It hadn't finished when this was written.
+The combined version, 75b9a67 with pull requests 5 to 8, ran in [51724452519](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51724452519):
+
+| Mac | `npm test` | `use-app.js` |
+| --- | --- | --- |
+| macOS 15, Apple Silicon | passed | passed |
+| macOS 26, Apple Silicon | passed | passed |
+| macOS 15, Intel | 16c failed, see pull request 11 | stopped at the film, a mistake in the test, see below |
+| macOS 26, Intel | passed | stopped at the first start, see below |
+
+The version before it, 4836f7c, passed all of `use-app.js` on macOS 15 with Intel too.
 
 ### macOS 26 with Intel: the first start seems to hang
 
 `use-app.js` has never got to its end there. Undertow starts, but shows nothing for minutes. What is known:
 
 - The main thread waits in `-[ISIconManager _init]`, for an answer from macOS's icon service. AppKit asks it for an icon while it makes the "Move Undertow to Applications?" question, and again for the Dock.
-- Right after such a Mac has started, the icon service is slow for every app. A plain script that asked for Safari's icon waited 10, 13, 53 and 65 seconds on four different machines.
-- The question came after 87 and 163 seconds on two machines, and not within 240 seconds on a third.
+- Right after such a Mac has started, the icon service is slow for every app. A plain script that asked for Safari's icon waited 10, 13, 30, 53 and 65 seconds on five different machines.
+- The question came after 87 and 163 seconds on two machines, and not within 240 seconds on two others.
 - It isn't the layered icon. A copy without `Assets.car` and `CFBundleIconName` took 321 seconds.
 - `iconservicesagent` and `iconservicesd` were doing nothing while Undertow waited, so what they wait for is not known.
 - From Applications, about five minutes after the machine started, Undertow opened a film there within seconds.
@@ -36,7 +45,9 @@ So it looks like those virtual Macs and not Undertow, but no real Intel Mac with
 
 ### Where one device both plays and records
 
-macOS asks for the microphone when a film starts, on GitHub's Intel Macs and with some headsets. Undertow never records. A try to start the sound before the answer is lost, so `resume()` in `src/player/ui/sound.js` tries again every second. That retry is in 75b9a67, and `use-app.js` answers after ten seconds to check it. It hasn't been seen to pass yet.
+macOS asks for the microphone when a film starts, on GitHub's Intel Macs and with some headsets. Undertow never records. A try to start the sound before the answer is lost, so `resume()` in `src/player/ui/sound.js` tries again every second. That retry is in 75b9a67, but hasn't been seen to work yet: by hand on such a Mac, one more `resume()` after the answer did start the film.
+
+`refuse()` in `test/mac/use-app.js` should show it, by answering after ten seconds. In run 51724452519 it never pressed the button: the question was still on the screen in the last picture. The likely reason is that its AppleScript calls a variable `no`, which is a word AppleScript keeps for itself. Give it another name, such as `refusal`, and run it again.
 
 ### macOS 15
 
