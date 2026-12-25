@@ -37,6 +37,7 @@ With pull requests 9 to 12, on 25 December 2026. `npm test` is from run [5174574
 - The main thread waits in `-[ISIconManager _init]`, for an answer from macOS's icon service. AppKit asks it for an icon while it makes the "Move Undertow to Applications?" question, and again when the copy in Applications starts.
 - Right after such a Mac has started, the icon service is slow for every app. A plain script that asked for Safari's icon waited 10, 13, 30, 53, 65 and 136 seconds on six different machines.
 - The question came after 87, 163 and 180 seconds on three machines, and not within 240 seconds on two others. The third one then answered nothing for ten more minutes after it had moved to Applications.
+- Two later tries got the question after 31 and 144 seconds. The copy in Applications then waited more than ten minutes both times, so that part never passed on this Mac.
 - It isn't the layered icon. A copy without `Assets.car` and `CFBundleIconName` took 321 seconds. Don't look there again.
 - From Applications, about five minutes after the machine started, Undertow opened a film there within seconds.
 
