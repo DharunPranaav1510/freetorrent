@@ -9,6 +9,7 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import './quick-keys.js'
 import WebTorrent from 'webtorrent'
 import parseTorrent from 'parse-torrent'
@@ -561,6 +562,7 @@ export class Engine extends EventEmitter {
     this.closing = false
     this.saving = null
     this.saveAgain = null
+    this.saved = '' // A checksum of what state.json holds.
     this.placing = Promise.resolve()
   }
 
@@ -592,6 +594,7 @@ export class Engine extends EventEmitter {
     clearTimeout(this.reconnectTimer)
     this.cancelPreview()
     await Promise.all(this.records.map(rec => this._reconcile(rec)))
+    this.saved = '' // The last save is always written, whatever happened to the file.
     await this.save()
     const client = this.client
     this.client = null
@@ -690,7 +693,11 @@ export class Engine extends EventEmitter {
       return { ...saved, bits: bits ? Buffer.from(bits).toString('base64') : null }
     })
     const data = JSON.stringify({ version: 1, settings: this.settings, records })
+    // Usually nothing is new since half a minute ago, and writing wakes the disk.
+    const sum = createHash('sha1').update(data).digest('hex')
+    if (sum === this.saved) return
     await writeWhole(this.stateFile, data)
+    this.saved = sum
   }
 
   _changed () {
@@ -1106,9 +1113,18 @@ export class Engine extends EventEmitter {
       rec.rt.on = Boolean(on)
       if (on) running++
       rec.rt.measured = null
-      this._reconcile(rec).catch(err => this._logFor(rec, err))
+      // Every start and finish comes through here, so with hundreds of torrents
+      // only the few that something changes for may cost anything.
+      if (!this._settled(rec)) this._reconcile(rec).catch(err => this._logFor(rec, err))
     }
     if (this.client) this.client.maxConns = Math.max(8, Math.min(PEERS_EACH, Math.floor(PEERS_ALL / running)))
+    queueMicrotask(() => this.emit('change')) // After the caller has finished what it was changing.
+  }
+
+  /** True if a torrent is already doing what is wanted. */
+  _settled ({ rt }) {
+    if (rt.loop || rt.restart || Boolean(rt.run) !== rt.on) return false
+    return !rt.run?.stop.signal.aborted
   }
 
   /** Brings one torrent in line with what is wanted. Only one of these loops
