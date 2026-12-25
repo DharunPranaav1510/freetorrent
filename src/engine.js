@@ -25,7 +25,8 @@ const CELLS = 96
 const SAVE_EVERY = 30_000
 const MEASURE_EVERY = 200
 const HURRY_FOR = 15_000 // Milliseconds.
-const HURRY_MOST = 4_000_000 // Bytes.
+const HURRY_MOST = 4_000_000 // Bytes, for one connection.
+const HURRY_ALL = 8_000_000 // Bytes, for all connections of a torrent together.
 const PEERS_EACH = 100 // Connections for each torrent. WebTorrent's own default is 55.
 const PEERS_ALL = 1000 // A Mac lets one app have only so many connections and files open.
 const PEERS_KNOWN = 200 // Addresses remembered for each torrent, the best ones last.
@@ -640,13 +641,16 @@ function measure (rec, torrent) {
 /** WebTorrent asks for as much at once as someone sent per second lately. That is
  *  an average over 5 seconds, so with people who answer slowly it takes long to
  *  get going. In the first seconds, whatever arrived counts in full: each answer
- *  then asks for twice as much as the last, and a slow person still gets little. */
-export function hurry (wire) {
+ *  then asks for twice as much as the last, and a slow person still gets little.
+ *  The connections share a limit. If many each asked for a lot, everything would
+ *  soon be asked for, and WebTorrent would search all pieces again and again for
+ *  something left. */
+export function hurry (wire, wires) {
   const speed = wire.downloadSpeed
   const until = performance.now() + HURRY_FOR
   wire.downloadSpeed = bytes => {
     const real = speed(bytes)
-    if (performance.now() < until) return Math.max(real, Math.min(wire.downloaded, HURRY_MOST))
+    if (performance.now() < until) return Math.max(real, Math.min(wire.downloaded, HURRY_MOST, HURRY_ALL / wires.length))
     wire.downloadSpeed = speed
     return real
   }
@@ -1445,7 +1449,7 @@ export class Engine extends EventEmitter {
       }
       this._guardWire(wire, rec.pieceCount)
       if (run.banned.has(wire.peerId)) return wire.destroy()
-      if (wire.type !== 'webSeed') hurry(wire)
+      if (wire.type !== 'webSeed') hurry(wire, torrent.wires)
       wire.on('piece', index => {
         if (torrent.bitfield?.get(index)) return // Too late, someone else's was used.
         if (!run.givers.has(index)) run.givers.set(index, new Set())

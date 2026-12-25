@@ -190,13 +190,16 @@ test('h6. a new connection asks for more with each answer, and later goes by its
   const heard = []
   const measured = bytes => { if (bytes) heard.push(bytes); return 100 }
   const wire = { downloaded: 0, downloadSpeed: measured }
-  hurry(wire)
+  const wires = [wire]
+  hurry(wire, wires)
   assert.equal(wire.downloadSpeed(), 100)
   wire.downloaded = 500_000
   assert.equal(wire.downloadSpeed(16_384), 500_000)
   assert.deepEqual(heard, [16_384])
   wire.downloaded = 1e9
   assert.equal(wire.downloadSpeed(), 4_000_000)
+  wires.push(...Array(39))
+  assert.equal(wire.downloadSpeed(), 200_000, 'many connections share a limit')
   now = 60_000
   assert.equal(wire.downloadSpeed(), 100)
   assert.equal(wire.downloadSpeed, measured)
