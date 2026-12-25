@@ -21,7 +21,7 @@ await new Promise(resolve => { socket.onopen = resolve })
 let answered = 0
 let asked = 0
 let good = 0
-while (Date.now() - began < 75_000 && good < 3) {
+while (Date.now() - began < (wait + 45) * 1000 && good < 3) {
   const proto = await send('Runtime.evaluate', { expression: 'AudioContext.prototype', objectGroup: 'x' })
   const found = !proto.result?.result?.objectId ? { late: true } : await send('Runtime.queryObjects', { prototypeObjectId: proto.result.result.objectId, objectGroup: 'x' })
   const now = !found.result?.objects ? { late: true } : await send('Runtime.callFunctionOn', { objectId: found.result.objects.objectId, returnByValue: true, functionDeclaration: `function () {
