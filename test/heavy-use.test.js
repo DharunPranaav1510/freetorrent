@@ -143,3 +143,42 @@ test('h4. the window hears nothing while nothing changes, and at once when somet
   child.send({ n: 3, command: 'seen', args: [true] })
   await until(() => snapshots.length > rested, 'a new picture for the window', 1000)
 })
+
+test('h5. files that nobody touched are not read again at a start, and changed ones are', async () => {
+  const data = randomBytes(40_000)
+  const pieces = Buffer.concat([0, 16_384, 32_768].map(at => createHash('sha1').update(data.subarray(at, at + 16_384)).digest()))
+  const engine = await open(0)
+  const file = path.join(engine.settings.dir, 'mine.bin')
+  await fs.writeFile(file, data)
+  const { key } = await engine.preview(bencode({ info: { name: 'mine.bin', length: data.length, 'piece length': 16_384, pieces } }))
+  const { id } = await engine.confirm({ key, reuse: true })
+  await engine.setSettings({ careful: false })
+  const [rec] = engine.records
+  const starts = async () => {
+    await engine.resume(id)
+    return until(() => rec.rt.run?.phase === 'running' && rec.rt.run.torrent, 'it to run')
+  }
+  await until(() => rec.finished && !rec.rt.loop, 'the first check')
+  const read = async () => {
+    await engine.pause(id)
+    await until(() => !rec.rt.run && !rec.rt.loop, 'it to stop')
+    let reads = 0
+    const add = engine.client.add
+    engine.client.add = function (...args) {
+      const torrent = add.apply(this, args)
+      const check = torrent._verifyPiecesUsingHash
+      torrent._verifyPiecesUsingHash = function (list, ...rest) { reads += list.length; return check.call(this, list, ...rest) }
+      return torrent
+    }
+    const torrent = await starts()
+    engine.client.add = add
+    return { reads, has: [0, 1, 2].map(i => torrent.bitfield.get(i)) }
+  }
+  assert.deepEqual(await read(), { reads: 0, has: [true, true, true] })
+
+  await engine.pause(id)
+  await until(() => !rec.rt.run && !rec.rt.loop, 'it to stop')
+  await fs.writeFile(file, Buffer.concat([data.subarray(0, 20_000), randomBytes(20_000)]))
+  const torrent = await starts()
+  assert.deepEqual([0, 1, 2].map(i => torrent.bitfield.get(i)), [true, false, false])
+})

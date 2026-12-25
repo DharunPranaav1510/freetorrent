@@ -563,6 +563,7 @@ export class Engine extends EventEmitter {
     this.saving = null
     this.saveAgain = null
     this.saved = '' // A checksum of what state.json holds.
+    this.nextSave = 0 // Not before this, so that saving takes a tenth of the time at most.
     this.placing = Promise.resolve()
   }
 
@@ -686,6 +687,10 @@ export class Engine extends EventEmitter {
   }
 
   async _write () {
+    // With a thousand torrents starting or stopping, one save has to do for many.
+    const early = this.nextSave - performance.now()
+    if (early > 0) await new Promise(resolve => setTimeout(resolve, early))
+    const begun = performance.now()
     const records = this.records.map(rec => {
       const torrent = rec.rt.run?.torrent
       if (torrent?.ready && torrent.bitfield) rec.bits = Buffer.from(torrent.bitfield.buffer)
@@ -695,6 +700,8 @@ export class Engine extends EventEmitter {
     const data = JSON.stringify({ version: 1, settings: this.settings, records })
     // Usually nothing is new since half a minute ago, and writing wakes the disk.
     const sum = createHash('sha1').update(data).digest('hex')
+    const now = performance.now()
+    this.nextSave = now + Math.min(500, 10 * (now - begun))
     if (sum === this.saved) return
     await writeWhole(this.stateFile, data)
     this.saved = sum
@@ -1233,6 +1240,9 @@ export class Engine extends EventEmitter {
         bitfield: bits || undefined
       })
       keepPrivate(torrent)
+      // WebTorrent would still read a piece of every file. The size and the time of
+      // each one are the same as when we last let go of it, so there is no need.
+      if (bits) torrent._verifyPiecesUsingBitfield = done => queueMicrotask(done)
       run.torrent = torrent
       run.closed = closed.promise
       run.stamp = bits && makeStamp(stats)
