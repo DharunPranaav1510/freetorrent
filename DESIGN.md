@@ -118,7 +118,7 @@ A button that can't be used yet is grey with grey words, whatever its colour is 
 - **Drop area.** A dashed orange line around the window, pale orange inside, one round mark and a few words. The same in both windows.
 - **Alerts** (remove, errors). Narrow and centred with the app icon and stacked buttons, like the Mac's own. Cancel is always the last one.
 - **Right-click menu.** The same actions as the row's buttons, plus "Copy magnet link". The chosen line is pale orange with dark orange words. There is only ever one, whether you use the pointer or the keys. From the keyboard it opens with Shift F10 or Control Return.
-- **Menu bar, Dock and notifications.** Drawn by macOS, so they keep the Mac's own look.
+- **Menu bar, Dock and notifications.** Drawn by macOS, so they keep the Mac's own look. In the menu bar every word starts with a capital, as in other Mac menus, but the words are the same as in the window: "Stay on Top", "About This File".
 - **Icon.** See the logo, above. `src/ui/icon.svg` is a copy of `assets/icon.svg` for the dialogs.
 
 ## Movement

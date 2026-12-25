@@ -75,7 +75,7 @@ Downloading always sends small messages, such as asking for the next piece. Some
 
 ## Watch and listen
 
-Press Play next to a finished film or song, or the film button on its row. Undertow opens a player window of its own, and what else is in that torrent comes next. You can also use Playback, Open Media (⇧⌘O), drop files on the player, or right-click a file in Finder and choose Open With.
+Press Play next to a finished film or song, or the film button on its row. Undertow opens a player window of its own, and what else is in that torrent comes next. You can also use Playback, Open Files (⇧⌘O), drop files on the player, or right-click a file in Finder and choose Open With.
 
 It plays what [FFmpeg](https://ffmpeg.org) can read, which is nearly everything: MKV, MP4, AVI, WMV, WebM, MP3, FLAC and many more. Your Mac's own video chip does the work where it can.
 
