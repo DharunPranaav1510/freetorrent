@@ -1422,6 +1422,7 @@ export class Engine extends EventEmitter {
     torrent.on('ready', () => {
       if (!current()) return
       run.phase = 'running'
+      rt.measured = null // That was from halfway through the check.
       // Each tracker says how many people have all of it, and how many don't yet.
       torrent.discovery?.tracker?.on('update', data => {
         if (current()) run.swarm.set(data.announce, { seeders: count(data.complete), leechers: count(data.incomplete) })
@@ -1636,8 +1637,10 @@ export class Engine extends EventEmitter {
         const dest = this._dest(rec, i)
         const stat = await statOrNull(dest).catch(() => null)
         // An empty file that only held the name is no use to anyone.
-        if (stat && !stat.size && file.length) await fs.rm(dest, { force: true }).catch(() => {})
-        else if (stat) files.push(dest)
+        if (stat && !stat.size && file.length) {
+          await fs.rm(dest, { force: true }).catch(() => {})
+          if (rec.stamp) rec.stamp[i] = null // Or everything would be checked again if it's put back.
+        } else if (stat) files.push(dest)
         this._parents(rec, i).forEach(dir => dirs.add(dir))
       }
     }

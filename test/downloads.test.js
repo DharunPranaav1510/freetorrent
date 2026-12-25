@@ -147,6 +147,25 @@ test('d2. thousands of files are all there, and trusted after opening again', as
   assert.ok(await again._trustedBits(again.records[0]), 'nothing needs to be checked')
 })
 
+test('d17. a half-finished download that was removed and put back needs no check', async () => {
+  const torrent = makeTorrent('Back', [{ path: 'a.bin', length: 4 * MB }, { path: 'not begun.bin', length: 4 * MB }], { pieceLength: 65536 })
+  const { engine, dir } = await fresh()
+  const id = await add(engine, torrent)
+  const sender = await person(torrent, { rate: 2 * MB })
+  const rec = meet(engine, id, sender)
+  await until(() => row(engine, id).have > MB, 'the first part')
+  await engine.remove(id, true)
+  assert.deepEqual(await fs.readdir(path.join(dir, 'Back')), ['a.bin'], 'the empty file is gone')
+  assert.ok(await engine._trustedBits(rec), 'nothing needs to be checked')
+  const { have } = engine.snapshot().kept[0]
+  await engine.putBack(id)
+  await until(() => row(engine, id).status !== 'checking', 'it to go on')
+  assert.ok(row(engine, id).have >= have, 'all of it still counts')
+  sender.rate = 0
+  await isFinished(engine, id)
+  await assertFiles(engine, torrent)
+})
+
 // --- People -----------------------------------------------------------------------
 
 test('d3. people whose app has no encryption are reached too', async () => {
