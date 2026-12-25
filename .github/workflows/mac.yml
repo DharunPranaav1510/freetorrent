@@ -5,6 +5,7 @@ name: Mac
 on:
   workflow_dispatch:
   push:
+    branches: [claude/project-thread-8geqyq] # Only a few Macs run at once, so other branches wait their turn.
     paths: [src/**, scripts/**, stubs/**, assets/**, build/**, test/**, package.json, package-lock.json, .github/workflows/mac.yml]
 
 permissions:
