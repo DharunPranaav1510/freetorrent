@@ -178,3 +178,61 @@ test('app 51. every key in its list does what the list says', { skip }, async ()
   used.add('?')
   assert.deepEqual(listed.filter(sign => !used.has(sign)), [], 'keys that weren’t tried')
 })
+
+/** Everything on the open side page that holds a value. */
+const controls = () => player.run(`() => [...document.querySelectorAll('.pages > :not([hidden]) :is(input:not([type=text]), select, [aria-pressed])')].map((el, n) => {
+  document.querySelector('[data-n="' + n + '"]')?.removeAttribute('data-n') // Left from another page.
+  el.dataset.n = n
+  return {
+    n, kind: el.localName === 'select' ? 'select' : el.type, shown: el.checkVisibility() && !el.disabled, choices: el.options?.length,
+    label: el.ariaLabel || el.title || el.labels?.[0]?.innerText || document.getElementById(el.getAttribute('aria-labelledby'))?.innerText || el.innerText,
+    value: el.type === 'checkbox' ? el.checked : el.type === 'button' ? el.getAttribute('aria-pressed') === 'true' : el.value, end: el.max
+  }
+})`)
+const openTab = async name => {
+  if (!await player.sees('[role=tab]')) await player.key('q')
+  await player.click('[role=tab]', name)
+  await player.wait('[role=tab][aria-selected=true]', name)
+}
+
+test('app 52. every control on the side pages works, is remembered, and goes back with Reset', { skip }, async () => {
+  await player.key('Space')
+  for (const tab of ['Playback', 'Sound', 'Picture', 'Subtitles']) {
+    await openTab(tab)
+    await sleep(300)
+    const start = await controls()
+    // Four parts only show what is in them once they are switched on.
+    for (const { n } of start.filter(({ label }) => /^(Equaliser|Compressor|Room|Colours)$/.test(label))) {
+      await player.click(`[data-n="${n}"]`)
+      await sleep(400)
+    }
+    const all = (await controls()).filter(({ shown, kind, choices, label }) => shown && (kind !== 'select' || choices > 1) && !/^(Equaliser|Compressor|Room|Colours)$/.test(label))
+    for (const { n, kind, value, end, label } of all) {
+      const el = `[data-n="${n}"]`
+      await sleep(60) // One choice can show others, or make a list anew.
+      await controls()
+      if (kind === 'range') {
+        await player.run('el => document.querySelector(el).focus()', el)
+        await player.key(value === end ? 'ArrowLeft' : 'ArrowRight')
+      } else if (kind === 'select' || kind === 'color') {
+        await player.run('el => { const it = document.querySelector(el); if (it.options) it.selectedIndex = it.selectedIndex ? 0 : it.options.length - 1; else it.value = "#336699"; for (const type of ["input", "change"]) it.dispatchEvent(new Event(type, { bubbles: true })) }', el)
+      } else await player.click(el)
+      if (kind === 'button' && label !== 'Off') await until(async () => (await controls())[n].value, `“${label}” to be chosen`, 3000)
+    }
+    await sleep(700)
+    await player.picture(`player-${tab.toLowerCase()}`)
+    const now = await controls()
+    assert.deepEqual(all.filter(({ n, kind, value }) => kind !== 'button' && now[n].value === value).map(({ label }) => label), [], `${tab}: these jumped back`)
+    assert.deepEqual(await player.unnamed(), [])
+    assert.equal(await player.run('() => { const el = document.querySelector(".pages > :not([hidden])"); return el.scrollWidth > el.clientWidth }'), false, `${tab} is too wide`)
+    while (await player.sees('.pages .reset')) {
+      const left = (await player.words('.pages .reset')).length
+      await player.run('() => find(".pages .reset")[0].scrollIntoView({ block: "center" })')
+      await player.click('.pages .reset')
+      await until(async () => (await player.words('.pages .reset')).length < left, 'Reset to go')
+    }
+  }
+  await until(async () => (await memory()).prefs.sound.compressorOn, 'it to be saved')
+  const { prefs } = await memory()
+  assert.deepEqual([prefs.sound.eqOn, prefs.sound.spatialOn, prefs.sound.karaoke, prefs.sound.volume, prefs.sound.compressor.ratio, prefs.picture.adjustOn, prefs.picture.contrast, prefs.picture.effect, prefs.subtitles.scale, prefs.resume, prefs.closeAtEnd], [true, true, true, 1, 4, true, 1, 'none', 1, false, true])
+})
