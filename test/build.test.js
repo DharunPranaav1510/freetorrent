@@ -66,6 +66,7 @@ test('a wrong Info.plist is noticed', () => {
     CFBundleShortVersionString: '1.2.0',
     CFBundleVersion: '40',
     NSHumanReadableCopyright: 'Copyright © 2026 Someone',
+    CFBundleIconName: 'Icon',
     LSMinimumSystemVersion: '13.0',
     LSFileQuarantineEnabled: true,
     CFBundleURLTypes: [{ CFBundleURLSchemes: ['magnet'] }],
@@ -74,7 +75,7 @@ test('a wrong Info.plist is noticed', () => {
   }
   assert.deepEqual(plistProblems(info, want), [])
   assert.deepEqual(plistProblems({ ...info, CFBundleVersion: '39' }, want), ['CFBundleVersion is 39, not 40'])
-  assert.equal(plistProblems({}, want).length, 11)
+  assert.equal(plistProblems({}, want).length, 12)
   assert.match(plistProblems({ ...info, CFBundleShortVersionString: '1.2' }, { ...want, version: '1.2' }).join(), /three numbers/)
 })
 
