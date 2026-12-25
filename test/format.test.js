@@ -65,7 +65,7 @@ test('20. filters and search', () => {
   assert.deepEqual(inside({ status: 'queued', finished: false }), ['all', 'downloading'])
   assert.deepEqual(inside({ status: 'error', finished: false }), ['all', 'downloading'])
   assert.deepEqual(inside({ status: 'sharing', finished: true }), ['all', 'finished'])
-  assert.deepEqual(inside({ status: 'paused', finished: true }), ['all', 'paused'])
+  assert.deepEqual(inside({ status: 'paused', finished: true }), ['all', 'finished'], 'only its sharing is paused')
   assert.deepEqual(inside({ status: 'kept', finished: true, kept: true }), ['kept'])
   assert.deepEqual(inside({ status: 'part', finished: false, kept: true }), ['kept'])
   assert.ok(matches('Ubuntu-24.04-desktop.iso', 'desk ubuntu'))
