@@ -1,6 +1,7 @@
 // Keeps the app to its design: DESIGN.md explains it, "npm run kit" shows it.
 
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -103,4 +104,10 @@ test('the icon files are drawn from the logo in kit.js', () => {
   const icon = read('assets/icon.svg')
   assert.equal(read('src/ui/icon.svg'), icon)
   assert.ok(LOGO.every(part => icon.includes(part)), 'Run: npx electron design/brand/make.js')
+})
+
+test('assets/Assets.car was made from the layers in design/brand/Undertow.icon', () => {
+  const layers = createHash('sha256')
+  for (const file of ['icon.json', 'Assets/sea.svg', 'Assets/u-low.svg', 'Assets/u-top.svg']) layers.update(read(`design/brand/Undertow.icon/${file}`))
+  assert.equal(layers.digest('hex').slice(0, 16), '00679f9b1670bad7', 'The layers changed. Run the Icon workflow on GitHub, put its Assets.car in assets/, and write the new number here.')
 })
