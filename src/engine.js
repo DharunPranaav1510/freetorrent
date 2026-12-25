@@ -9,6 +9,7 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import './quick-keys.js'
 import WebTorrent from 'webtorrent'
 import parseTorrent from 'parse-torrent'
 import FSChunkStore from 'fs-chunk-store'
