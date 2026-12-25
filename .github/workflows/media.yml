@@ -30,6 +30,8 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: node scripts/get-ffmpeg.js
+      - uses: actions/cache@v5
+        with: { path: "${{ runner.temp }}/films", key: "films-${{ hashFiles('test/media/make.js') }}" }
       - run: node test/media/make.js "$RUNNER_TEMP/films"
       - run: npx electron test/media/play.js "$RUNNER_TEMP/films"
       - uses: actions/upload-artifact@v7

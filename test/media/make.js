@@ -24,15 +24,16 @@ const speakers = (layout, count) => ['-af', `aformat=channel_layouts=mono,pan=${
 
 // name: [FFmpeg's arguments, what is special about it]. `after` needs another
 // one first, `late` is when its picture is there, `keep` is how much is left of
-// it, `seconds` is its length where that has to be found out.
+// it, `seconds` is its length where that has to be found out. `copied` means it
+// has to be shown as it is, and 'maybe' only if this computer can, as with HEVC.
+// `heavy` ones may play too slowly on a computer without a video chip.
 export const KINDS = {
   // Films as they are found everywhere.
   'mp4 h264 aac.mp4': [[...picture(), ...tone(), ...H264, '-c:a', 'aac'], { copied: true }],
   'mkv h264 5.1 eac3.mkv': [[...picture('1920x1080', '24000/1001'), ...tone(), ...speakers('5.1', 6), ...H264, '-c:a', 'eac3'], { copied: true }],
-  'mkv hevc.mkv': [[...picture('1920x1080', 24), ...tone(), ...HEVC, '-pix_fmt', 'yuv420p', '-c:a', 'ac3'], { copied: 'mac' }],
-  'mp4 hevc 10 bit.mp4': [[...picture('1920x1080', 24), ...tone(), ...HEVC, '-pix_fmt', 'yuv420p10le', '-c:a', 'aac'], { copied: 'mac' }],
+  'mkv hevc.mkv': [[...picture('1920x1080', 24), ...tone(), ...HEVC, '-pix_fmt', 'yuv420p', '-c:a', 'ac3'], { copied: 'maybe' }],
+  'mp4 hevc 10 bit.mp4': [[...picture('1920x1080', 24), ...tone(), ...HEVC, '-pix_fmt', 'yuv420p10le', '-c:a', 'aac'], { copied: 'maybe' }],
   'mkv h264 10 bit flac.mkv': [[...picture(), ...tone(), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le', '-c:a', 'flac'], {}],
-  // Chromium says it can show this one, and then can't.
   'mkv h264 4-4-4 10 bit.mkv': [[...picture(), ...tone(), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv444p10le', '-c:a', 'aac'], {}],
   'webm vp9 opus.webm': [[...picture(), ...tone(), '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '2M', '-c:a', 'libopus'], { copied: true }],
   'webm vp8 vorbis.webm': [[...picture('640x360'), ...tone(), '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '1M', '-c:a', 'libvorbis'], {}],
@@ -47,14 +48,14 @@ export const KINDS = {
   'old phone.3gp': [[...picture('352x288'), ...tone(), '-c:v', 'h263', '-c:a', 'aac'], {}],
 
   // HDR. Undertow shows it on an ordinary screen as well.
-  'hdr10 hevc.mkv': [[...picture('1920x1080', 24), ...tone(), ...toHdr('smpte2084'), ...HEVC, '-c:a', 'eac3'], { copied: 'mac', hdr: true }],
-  'hlg hevc.mp4': [[...picture('1920x1080', 24), ...tone(), ...toHdr('arib-std-b67'), ...HEVC, '-c:a', 'aac'], { copied: 'mac', hdr: true }],
+  'hdr10 hevc.mkv': [[...picture('1920x1080', 24), ...tone(), ...toHdr('smpte2084'), ...HEVC, '-c:a', 'eac3'], { copied: 'maybe', hdr: true }],
+  'hlg hevc.mp4': [[...picture('1920x1080', 24), ...tone(), ...toHdr('arib-std-b67'), ...HEVC, '-c:a', 'aac'], { copied: 'maybe', hdr: true }],
   'hdr10 av1.mkv': [[...picture('1920x1080', 24), ...tone(), ...toHdr('smpte2084'), ...AV1, '-c:a', 'libopus'], { copied: true, hdr: true }],
   'hdr10 prores.mov': [[...picture('1920x1080', 24), ...tone(), ...toHdr('smpte2084'), '-c:v', 'prores_ks', '-profile:v', '3', '-c:a', 'pcm_s16le'], { hdr: true }],
 
   // Sizes and shapes.
-  '4k hevc.mkv': [[...picture('3840x2160', 24, 6), ...tone(440, 6), ...HEVC, '-pix_fmt', 'yuv420p', '-c:a', 'aac'], { copied: 'mac' }],
-  '4k 60 h264.mp4': [[...picture('3840x2160', 60, 5), ...tone(440, 5), ...H264, '-b:v', '60M', '-c:a', 'aac'], { copied: true }],
+  '4k hevc.mkv': [[...picture('3840x2160', 24, 6), ...tone(440, 6), ...HEVC, '-pix_fmt', 'yuv420p', '-c:a', 'aac'], { copied: 'maybe' }],
+  '4k 60 h264.mp4': [[...picture('3840x2160', 60, 5), ...tone(440, 5), ...H264, '-b:v', '60M', '-c:a', 'aac'], { copied: true, heavy: true }],
   'upright.mp4': [[...picture('1080x1920', 30), ...tone(), ...H264, '-c:a', 'aac'], { copied: true }],
   'turned.mp4': [['-display_rotation', '90', '-i', 'mp4 h264 aac.mp4', '-c', 'copy'], { copied: true, after: 'mp4 h264 aac.mp4' }],
   'odd size.mkv': [[...picture('641x359'), ...tone(), '-c:v', 'ffv1', '-pix_fmt', 'yuv444p', '-c:a', 'flac'], {}],

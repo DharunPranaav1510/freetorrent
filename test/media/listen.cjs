@@ -23,7 +23,7 @@ contextBridge.executeInMainWorld({
     })
     test.state = () => {
       const video = document.querySelector('#video')
-      return { at: video.currentTime, paused: video.paused, ready: video.readyState, seeking: video.seeking, shown: test.shown, dialog: document.querySelector('dialog')?.innerText.replace(/\s+/g, ' ').trim() ?? null, button: document.querySelector('.main-key')?.dataset.glyph, waiting: document.querySelector('.main-key')?.classList.contains('waiting') }
+      return { at: video.currentTime, paused: video.paused, ready: video.readyState, seeking: video.seeking, shown: test.shown, shownAt: test.at, dialog: document.querySelector('dialog')?.innerText.replace(/\s+/g, ' ').trim() ?? null, button: document.querySelector('.main-key')?.dataset.glyph, waiting: document.querySelector('.main-key')?.classList.contains('waiting') }
     }
     /** What is on now, very small: enough to tell whether it is the right moment in the right colours. */
     test.picture = () => {

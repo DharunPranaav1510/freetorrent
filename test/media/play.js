@@ -119,7 +119,8 @@ async function check (name, special, tools) {
     await sleep(1000)
     const b = await state()
     const speed = (b.at - a.at) / ((performance.now() - then) / 1000)
-    if (speed < 0.85 || speed > 1.15) bad.push(`plays at ${speed.toFixed(2)} times its speed`)
+    const fine = speed > 0.85 && speed < 1.15
+    if (!fine) (special.heavy && !tools.chip ? notes : bad).push(`plays at ${speed.toFixed(2)} times its speed`)
     if (film && item.videos[0].fps > 2) notes.push(`${b.shown - a.shown} pictures a second`)
     for (const [n, hertz] of tones.entries()) {
       if (n === 0) continue
@@ -129,7 +130,9 @@ async function check (name, special, tools) {
   }
   const encoder = await page('return test.encoder ?? null')
   if (encoder) notes.push(encoder)
-  if ((copied === true || (copied === 'mac' && MAC)) && encoder !== 'copy') bad.push(`was re-encoded by ${encoder}`)
+  const able = film && await page(`return MediaSource.isTypeSupported(${JSON.stringify(item.videos[0].mime ?? '')})`)
+  if (copied === 'maybe' && !able) notes.push('this computer can’t show it as it is')
+  if ((copied === true || (copied === 'maybe' && able)) && encoder !== 'copy') bad.push(`was re-encoded by ${encoder}`)
   if (MAC && film && encoder === 'libx264') bad.push('the Mac’s chip wasn’t used')
 
   await page('document.querySelector("#video").pause(); return 1')
@@ -143,7 +146,8 @@ async function check (name, special, tools) {
       const there = await until(now => !now.seeking && now.ready > 1 && !now.waiting, 20_000)
       notes.push(`${Date.now() - then} ms`)
       if (!there || Math.abs(there.at - to) > 0.5) { bad.push(`${when}: asked for ${to.toFixed(1)}, got ${(there ?? await state()).at.toFixed(1)}`); break }
-      await sleep(80)
+      // The new picture can come a moment after the time.
+      if (film) await until(now => Math.abs(now.shownAt - to) < 0.5, 5000)
       await looks(when)
     }
     if (film) await fs.writeFile(path.join(pictures, `${name}.png`), (await win.webContents.capturePage()).toPNG())
@@ -168,7 +172,7 @@ async function steps (tools) {
   const step = async (to, name, low, high, times = 1) => {
     act('goto', to)
     await sleep(100)
-    await until(now => !now.seeking && !now.waiting, 10_000)
+    await until(now => !now.seeking && !now.waiting && Math.abs(now.shownAt - to) < 0.05, 10_000)
     for (let n = 0; n < times; n++) {
       act(name)
       await sleep(200)
@@ -187,7 +191,7 @@ async function steps (tools) {
     for (let n = 0; n < times; n++) { act(name); await sleep(20) }
     await sleep(300)
     const { at } = await state()
-    if (!await until(now => now.at > at + 0.5 && !now.waiting, 10_000)) bad.push(`stood still after ${name}`)
+    if (!await until(now => now.at > at + 0.5 && !now.waiting, 10_000)) bad.push(`stood still after ${name}: ${JSON.stringify(await state())}`)
     else if (await page('return test.tone()') < 400) bad.push(`no sound after ${name}`)
   }
   return bad
@@ -231,6 +235,10 @@ app.whenReady().then(async () => {
     session.fromPartition('player').registerPreloadScript({ type: 'frame', filePath: path.join(import.meta.dirname, 'listen.cjs') })
     registerPlayer()
     const tools = { openMedia, ffmpeg: findTools().ffmpeg }
+    // A computer that shows HEVC by itself has a video chip.
+    win = await openMedia([path.join(folder, names[0])])
+    tools.chip = await page('return MediaSource.isTypeSupported(\'video/mp4; codecs="hvc1.1.6.L120.B0"\')')
+    console.log(`This computer can${tools.chip ? '' : '’t'} show HEVC by itself`)
     for (const name of names) {
       const { bad, notes } = await check(name, KINDS[name][1], tools).catch(err => ({ bad: [err.message], notes: [] }))
       tell(name, bad, notes)
