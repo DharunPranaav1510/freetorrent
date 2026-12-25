@@ -352,13 +352,13 @@ test('app 55. a film goes on where it was stopped, with its bookmarks', { skip }
 
 test('app 56. the menu bar and the right-click menu work the player', { skip }, async () => {
   await player.key('Escape')
-  for (const [labels, text] of [[['Playback', 'Jump', 'Back 10 Seconds'], '0:4'], [['Playback', 'Faster'], 'Speed 1.25×'], [['Playback', 'Normal Speed'], 'Speed 1×'], [['Audio', 'Mute'], 'Sound off'], [['Audio', 'Mute'], 'Sound on'], [['Video', 'Rotate'], 'Turned 90°'], [['Subtitles', 'Subtitles Off'], 'Subtitles off']]) {
+  for (const [labels, text] of [[['Playback', 'Jump', 'Back 10 Seconds'], '0:4'], [['Playback', 'Faster'], 'Speed 1.25×'], [['Playback', 'Normal Speed'], 'Speed 1×'], [['Sound', 'Sound On or Off'], 'Sound off'], [['Sound', 'Sound On or Off'], 'Sound on'], [['Picture', 'Turn'], 'Turned 90°'], [['Subtitles', 'Subtitles Off'], 'Subtitles off']]) {
     await app.menu(...labels)
     await said(text)
   }
-  await app.menu('Video', 'Keep on Top')
+  await app.menu('Picture', 'Stay on Top')
   await until(() => app.main(() => stage.player().isAlwaysOnTop()), 'the window to stay on top')
-  await app.menu('Video', 'Keep on Top')
+  await app.menu('Picture', 'Stay on Top')
 
   await player.click('#screen', undefined, { button: 'right' })
   const items = await player.words('.menu button')
@@ -385,7 +385,7 @@ test('app 57. what can’t be played is said in plain words', { skip }, async ()
   await until(async () => (await app.main(() => stage.did.length)), 'the message')
   assert.deepEqual(await app.take(), [['error', 'That can’t be played', '“Damaged.mp4” couldn’t be opened. It may be damaged, or it isn’t a film or music.']])
   await openFiles('Damaged.mp4', 'Part 2.mp4')
-  await player.wait('dialog h2', 'Not everything could be opened')
+  await player.wait('dialog h2', 'Couldn’t open everything')
   await player.press('OK')
   await plays('Part 2')
 })
