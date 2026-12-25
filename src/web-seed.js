@@ -87,6 +87,7 @@ class WebSeed extends WebConn {
   }
 
   async _fetch (file, start, size) {
+    if (file.gone) throw Object.assign(new Error('The web server doesn’t have this file'), { file })
     const stop = new AbortController()
     this.stops.add(stop)
     let timer
@@ -128,6 +129,8 @@ class WebSeed extends WebConn {
 
   _failed (index, { file }) {
     if (file) { // Every piece with something of this file in it has to come from elsewhere.
+      if (file.gone) return
+      file.gone = true
       const { pieceLength } = this._torrent
       for (let i = Math.floor(file.offset / pieceLength); i * pieceLength < file.offset + file.length; i++) this.lt_donthave.donthave(i)
       return

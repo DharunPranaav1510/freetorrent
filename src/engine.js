@@ -27,6 +27,7 @@ const PEERS_KNOWN = 200 // Addresses remembered for each torrent, the best ones 
 const OPEN_FILES = 128
 const BUSY_FILES = 16 // Read or written at the same moment. This also limits memory.
 const STEP = 1 << 20 // Written at once, so that stopping doesn't wait long for a slow disk.
+const LAST_WRITES = 2000 // Milliseconds to write what has arrived, when stopping.
 const NAME_BYTES = 240
 
 export const TEXT = {
@@ -434,6 +435,7 @@ export class PathStore extends FSChunkStore {
       files: files.map((f, i) => ({ path: `file-${i}`, length: f.length, offset: f.offset }))
     })
     this.onClosed = onClosed
+    this.late = false
     this.working = new Set()
     this.doors = []
     this.files.forEach((file, i) => {
@@ -465,8 +467,7 @@ export class PathStore extends FSChunkStore {
         return
       }
       this.doors.push(reader, writer)
-      // Pieces still waiting for a slow disk are given up. They don't count as here yet.
-      const stopped = () => Boolean(this.closed)
+      const stopped = () => this.late
       const run = (door, work, cb) => {
         const job = openFiles.use(door, work, stopped)
         this.working.add(job)
@@ -489,7 +490,10 @@ export class PathStore extends FSChunkStore {
   close (cb = () => {}) {
     if (this.closed) return queueMicrotask(() => cb(new Error('Storage is closed')))
     this.closed = true
+    // What still waits for a slow disk by then is given up. It doesn't count as here yet.
+    const timer = setTimeout(() => { this.late = true }, LAST_WRITES)
     Promise.allSettled(this.working).then(async () => {
+      clearTimeout(timer)
       for (const door of this.doors) await openFiles.close(door)
       this.onClosed?.()
       cb(null)
@@ -1496,7 +1500,6 @@ export class Engine extends EventEmitter {
     const { torrent } = run
     run.stop.abort()
     const known = run.phase === 'running' && torrent.bitfield
-    if (known) rec.bits = Buffer.from(torrent.bitfield.buffer) // Shown until it has stopped.
     const store = torrent.store
     const closing = store ? run.closed : Promise.resolve()
     if (!torrent.destroyed) torrent.destroy({ destroyStore: false })
@@ -1743,7 +1746,7 @@ export class Engine extends EventEmitter {
     const now = performance.now() // Date.now() can jump back by hours.
     const old = rec.rt.measured
     if (old && (!torrent || now - old.at < MEASURE_EVERY)) return old
-    rec.rt.measured = { at: now, ...measure(rec, torrent && !torrent.destroyed ? torrent : null) }
+    rec.rt.measured = { at: now, ...measure(rec, torrent) }
     return rec.rt.measured
   }
 

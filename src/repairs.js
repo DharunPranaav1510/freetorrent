@@ -32,12 +32,14 @@ export function alsoPlain (torrent) {
 export function keepLooking (torrent, { people, needed = () => true, looks = LOOKS }) {
   const answered = new Set() // Trackers that said themselves when to ask them again.
   let tries = 0
+  let arrived = false // Whether any part of a file did since the last look.
   let timer
   const start = torrent._startDiscovery
   torrent._startDiscovery = function () {
     start.call(this)
     this.discovery?.tracker?.on('update', ({ announce }) => answered.add(announce))
   }
+  torrent.on('wire', wire => wire.on('download', () => { arrived = true }))
   const look = () => {
     const { discovery } = torrent
     if (torrent.destroyed || !discovery) return // Still checking what is there.
@@ -49,12 +51,13 @@ export function keepLooking (torrent, { people, needed = () => true, looks = LOO
   }
   const next = () => {
     timer = setTimeout(() => {
-      if (torrent.downloadSpeed > 0 || !needed()) {
+      if (arrived || !needed()) {
         tries = 0
       } else {
         tries++
         look()
       }
+      arrived = false
       next()
     }, looks[Math.min(tries, looks.length - 1)] * 1000)
     timer.unref()
