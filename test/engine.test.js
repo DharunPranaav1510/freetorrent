@@ -692,12 +692,14 @@ test('16b. finished downloads share only at home and plugged in', async () => {
 })
 
 test('16c. nothing is sent during a download either, away from home', async () => {
-  const torrent = await makeTorrent('Away', { 'a.bin': randomBytes(6000 * KB) })
-  await send(torrent, { uploadLimit: 400 * KB })
+  const torrent = await makeTorrent('Away', { 'a.bin': randomBytes(12000 * KB) })
+  const { client: sender } = await send(torrent, { uploadLimit: 2000 * KB })
   const one = await fresh({ careful: true, home: HOME.network })
   const two = await fresh()
   const id = await add(one.engine, torrent)
-  await until(() => row(one.engine, id).have > 1500 * KB, 'a head start')
+  // Far enough ahead to have parts the other hasn't asked the sender for yet.
+  await until(() => row(one.engine, id).have > 5000 * KB, 'a head start')
+  sender.throttleUpload(400 * KB)
   // They meet when both have a part. WebTorrent takes such people for seeders,
   // and wouldn't let them back in after a hold.
   await one.engine.pause(id)
