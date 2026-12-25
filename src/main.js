@@ -26,6 +26,7 @@ let saved = false
 let latest = null // The last snapshot from the engine.
 let awake = null
 let badge = ''
+let shownPart = null // What the Dock's progress bar shows.
 const waiting = [] // Links and files that arrived before the page was ready.
 const notes = new Set() // Keeps notifications alive until they are clicked.
 const allowedDirs = new Set() // Folders the person has picked themselves.
@@ -236,8 +237,9 @@ function openWindow () {
     }
   })
   window.on('closed', () => {
-    window = null
+    window = shownPart = null
     pageReady = false
+    engine.call('seen', false).catch(() => {})
   })
   window.webContents.on('did-navigate', () => { pageReady = false })
   window.webContents.on('render-process-gone', (event, details) => {
@@ -364,6 +366,7 @@ function checkDir (dir) {
 const commands = {
   async hello () {
     pageReady = true
+    engine.call('seen', true).catch(() => {})
     if (latest) tell({ type: 'snapshot', data: latest })
     if (waiting.length) tell({ type: 'add', items: waiting.splice(0) })
     return { home: app.getPath('home') }
@@ -390,6 +393,7 @@ const commands = {
     return engine.call('select', id, files)
   },
   open (id) { check(id === null || isId(id)); return engine.call('open', id) },
+  seen (on) { check(typeof on === 'boolean'); return engine.call('seen', on) },
   setSettings (given) {
     const changes = pageSettings(given)
     check(changes)
@@ -564,7 +568,10 @@ function updateMac () {
   if (window && !window.isDestroyed()) {
     const size = active.reduce((sum, row) => sum + row.size, 0)
     const have = active.reduce((sum, row) => sum + row.have, 0)
-    window.setProgressBar(size ? Math.min(1, have / size) : -1)
+    // The Dock draws its icon again each time, so only when there is something to see.
+    const part = size ? Math.floor(Math.min(1, have / size) * 200) / 200 : -1
+    if (part !== shownPart) window.setProgressBar(part)
+    shownPart = part
   }
   const stayAwake = latest.settings.awake && active.length > 0
   if (stayAwake && awake === null) {
