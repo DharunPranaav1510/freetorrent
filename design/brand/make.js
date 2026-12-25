@@ -26,6 +26,7 @@ const TILE = 'M383.4 100H640.6C722.2 100 763 100 806.9 113.9C854.9 131.3 892.7 1
 const AIR = ['#ff9a3d', '#ff7c1f']
 const WATER = ['#ff6b00', '#f25500']
 const FOAM = ['#ffffff', '#ffeadb']
+const NIGHT = ['#3b3632', '#1d1b1a'] // Above the water, on Macs that show dark icons.
 
 const fade = (id, from, to, [first, last]) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${from}" x2="0" y2="${to}"><stop stop-color="${first}"/><stop offset="1" stop-color="${last}"/></linearGradient>`
 const svg = inside => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">\n${inside}\n</svg>\n`
@@ -46,12 +47,15 @@ const small = drawn(FULL)
 
 // For macOS 26 the layers fill the whole picture, and the system cuts the corners and adds the depth.
 const whole = inside => svg(`<g transform="translate(-124.27 -124.27) scale(1.24272)"><g ${ROOMY}>${inside}</g></g>`)
-const channel = hex => [1, 3, 5].map(at => (parseInt(hex.slice(at, at + 2), 16) / 255).toFixed(5)).join(',')
+// In a dark icon the U stays white and the sea orange. Left to itself, macOS would make the U orange too.
+const srgb = hex => `srgb:${[1, 3, 5].map(at => (parseInt(hex.slice(at, at + 2), 16) / 255).toFixed(5)).join(',')},1.00000`
+const inDark = value => ({ appearance: 'dark', value })
+const white = { 'fill-specializations': [inDark({ solid: srgb('#ffffff') })] }
 const layered = {
-  fill: { 'linear-gradient': AIR.map(hex => `srgb:${channel(hex)},1.00000`) },
+  'fill-specializations': [{ value: { 'linear-gradient': AIR.map(srgb) } }, inDark({ 'linear-gradient': NIGHT.map(srgb) })],
   groups: [
     {
-      layers: [{ 'image-name': 'u-low.svg', name: 'Under water' }, { 'image-name': 'u-top.svg', name: 'Above water' }],
+      layers: [{ ...white, 'image-name': 'u-low.svg', name: 'Under water' }, { ...white, 'image-name': 'u-top.svg', name: 'Above water' }],
       shadow: { kind: 'neutral', opacity: 0.35 },
       translucency: { enabled: false, value: 0.5 }
     },

@@ -1,50 +1,36 @@
-# Shows how macOS draws Undertow's icon, and turns design/brand/Undertow.icon
-# into assets/Assets.car, which macOS 26 and newer take it from.
+# Shows how macOS draws Undertow's icon, with light and with dark icons, and turns
+# the layers in design/brand/Undertow.icon into an Assets.car. After a change to the
+# layers, put that Assets.car in assets/ (test/design.test.js says when it is needed).
 name: Icon
 
 on:
   workflow_dispatch:
   push:
     branches: [claude/project-thread-x7q4pk]
-    paths: [design/brand/Undertow.icon/**, .github/workflows/icon.yml]
+    paths: [assets/icon.icns, assets/Assets.car, design/brand/Undertow.icon/**, .github/workflows/icon.yml]
 
 permissions:
   contents: read
 
 jobs:
   icon:
-    runs-on: xcode-27 # macOS 27, on Apple Silicon.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15-intel, macos-26, xcode-27] # The last one has macOS 27.
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Try other dark versions
+      - name: Make Assets.car from the layers
+        if: matrix.mac == 'xcode-27'
         run: |
-          sw_vers; xcodebuild -version; mkdir -p out
-          cat > vary.py <<'P'
-          import json, os, shutil
-          white = {"solid": "srgb:1.00000,1.00000,1.00000,1.00000"}
-          charcoal = {"linear-gradient": ["srgb:0.23137,0.21176,0.19608,1.00000", "srgb:0.11373,0.10588,0.10196,1.00000"]}
-          for name in "ABC":
-              to = f"out/{name}.icon"
-              shutil.copytree("design/brand/Undertow.icon", to)
-              icon = json.load(open(f"{to}/icon.json"))
-              if name != "A":
-                  for layer in icon["groups"][0]["layers"]:
-                      layer["fill-specializations"] = [{"appearance": "dark", "value": white}]
-              if name == "C":
-                  icon["fill-specializations"] = [{"value": icon.pop("fill")}, {"appearance": "dark", "value": charcoal}]
-              json.dump(icon, open(f"{to}/icon.json", "w"), indent=2)
-          P
-          python3 vary.py
-          tool="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
-          for kind in A B C; do for look in Default Dark TintedDark ClearDark; do
-            "$tool" "out/$kind.icon" --export-image --output-file "out/tool-$kind-$look.png" --platform macOS --rendition "$look" --width 512 --height 512 --scale 1 || true
-          done; done
-          mkdir -p out/car && cp -R out/C.icon out/Icon.icon
-          xcrun actool out/Icon.icon --compile out/car --output-format human-readable-text --notices --warnings --errors --output-partial-info-plist out/car/info.plist --app-icon Icon --include-all-app-icons --enable-on-demand-resources NO --development-region en --target-device mac --minimum-deployment-target 26.0 --platform macosx
-      - name: Draw it the way macOS does
+          mkdir -p out && cp -R design/brand/Undertow.icon Icon.icon
+          xcrun actool Icon.icon --compile out --app-icon Icon --include-all-app-icons --output-partial-info-plist out/info.plist --output-format human-readable-text --notices --warnings --errors --enable-on-demand-resources NO --development-region en --target-device mac --platform macosx --minimum-deployment-target 26.0
+      - name: Draw the icon that is in the app
         if: always()
         run: |
+          sw_vers; mkdir -p out apps/Undertow.app/Contents/{MacOS,Resources}
           printf 'import AppKit\nlet app = NSApplication.shared\napp.setActivationPolicy(.regular)\napp.run()\n' > app.swift
           cat > draw.swift <<'S'
           import AppKit
@@ -52,7 +38,7 @@ jobs:
           _ = NSWorkspace.shared.icon(forFile: from)
           RunLoop.main.run(until: Date() + 3)
           let icon = NSWorkspace.shared.icon(forFile: from)
-          for size in [512, 64, 32, 16] {
+          for size in [512, 128, 64, 32, 16] {
             let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
@@ -61,24 +47,16 @@ jobs:
             try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(to)-\(size).png"))
           }
           S
-          swiftc -O app.swift -o app && swiftc -O draw.swift -o draw
-          mkdir apps
-          for kind in Plain Now New; do
-            to="apps/$kind.app/Contents"; mkdir -p "$to/MacOS" "$to/Resources"
-            cp app "$to/MacOS/$kind"; cp assets/icon.icns "$to/Resources/icon.icns"
-            for pair in "CFBundleExecutable $kind" "CFBundleIdentifier in.dharun.undertow.$kind" "CFBundleName $kind" "CFBundlePackageType APPL" "CFBundleVersion 1" "CFBundleIconFile icon.icns"; do defaults write "$PWD/$to/Info" $pair; done
-          done
-          cp assets/Assets.car apps/Now.app/Contents/Resources/; defaults write "$PWD/apps/Now.app/Contents/Info" CFBundleIconName Icon
-          cp out/car/Assets.car apps/New.app/Contents/Resources/; defaults write "$PWD/apps/New.app/Contents/Info" CFBundleIconName Icon
-          for kind in Plain Now New; do
-            codesign --force --deep --sign - "apps/$kind.app"
-            /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "apps/$kind.app"
-            ./draw "$PWD/apps/$kind.app" "out/system-$kind"
-            open "apps/$kind.app"
-          done
-          open apps; sleep 6; screencapture -x out/light.png || true
+          to=apps/Undertow.app/Contents
+          swiftc -O app.swift -o "$to/MacOS/Undertow" && swiftc -O draw.swift -o draw
+          cp assets/icon.icns assets/Assets.car "$to/Resources/"
+          for pair in "CFBundleExecutable Undertow" "CFBundleIdentifier in.dharun.undertow.icon" "CFBundleName Undertow" "CFBundlePackageType APPL" "CFBundleVersion 1" "CFBundleIconFile icon.icns" "CFBundleIconName Icon"; do defaults write "$PWD/$to/Info" $pair; done
+          codesign --force --deep --sign - apps/Undertow.app
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f apps/Undertow.app
+          ./draw "$PWD/apps/Undertow.app" out/icon
+          open apps/Undertow.app; open apps; sleep 8; screencapture -x out/light.png
           defaults write -g AppleIconAppearanceTheme RegularDark; defaults write -g AppleInterfaceStyle Dark
-          killall Dock Finder || true; sleep 4; open apps; sleep 6; screencapture -x out/dark.png || true
+          killall Dock Finder; sleep 4; open apps; sleep 8; screencapture -x out/dark.png
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: icon, path: out, retention-days: 7 }
+        with: { name: 'icon-${{ matrix.mac }}', path: out, retention-days: 7 }
