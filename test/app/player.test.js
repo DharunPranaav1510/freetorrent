@@ -195,7 +195,7 @@ const openTab = async name => {
   await player.wait('[role=tab][aria-selected=true]', name)
 }
 
-test('app 52. every control on the side pages works, is remembered, and goes back with Reset', { skip }, async () => {
+test('app 52. every control on the side pages works, is saved, and can be put back', { skip }, async () => {
   await player.key('Space')
   for (const tab of ['Playback', 'Sound', 'Picture', 'Subtitles']) {
     await openTab(tab)
@@ -220,6 +220,7 @@ test('app 52. every control on the side pages works, is remembered, and goes bac
       if (kind === 'button' && label !== 'Off') await until(async () => (await controls())[n].value, `“${label}” to be chosen`, 3000)
     }
     await sleep(700)
+    if (tab === 'Sound') await until(async () => { const { sound } = (await memory()).prefs; return sound.karaoke && sound.compressor.ratio === 4.5 && sound.bands[0] === 8.2 }, 'it to be saved')
     await player.picture(`player-${tab.toLowerCase()}`)
     const now = await controls()
     assert.deepEqual(all.filter(({ n, kind, value }) => kind !== 'button' && now[n].value === value).map(({ label }) => label), [], `${tab}: these jumped back`)
@@ -231,8 +232,171 @@ test('app 52. every control on the side pages works, is remembered, and goes bac
       await player.click('.pages .reset')
       await until(async () => (await player.words('.pages .reset')).length < left, 'Reset to go')
     }
+    // Reset leaves switches and choices of their own alone, so those go back one by one.
+    for (const { n, kind, value } of start) {
+      const now = (await controls())[n]
+      if (now.value === value || (kind === 'button' && !value)) continue
+      if (kind === 'select') await player.run('(n, value) => { const el = document.querySelector(`[data-n="${n}"]`); el.value = value; el.dispatchEvent(new Event("change", { bubbles: true })) }', n, value)
+      else await player.click(`[data-n="${n}"]`)
+      await sleep(400)
+    }
+    if (tab === 'Sound') await until(async () => (await memory()).prefs.sound.karaoke === false, 'it to be saved')
+    assert.deepEqual((await controls()).map(({ label, value }) => [label, value]), start.map(({ label, value }) => [label, value]), `${tab}, all put back`)
   }
-  await until(async () => (await memory()).prefs.sound.compressorOn, 'it to be saved')
-  const { prefs } = await memory()
-  assert.deepEqual([prefs.sound.eqOn, prefs.sound.spatialOn, prefs.sound.karaoke, prefs.sound.volume, prefs.sound.compressor.ratio, prefs.picture.adjustOn, prefs.picture.contrast, prefs.picture.effect, prefs.subtitles.scale, prefs.resume, prefs.closeAtEnd], [true, true, true, 1, 4, true, 1, 'none', 1, false, true])
+})
+
+test('app 53. several files from Finder make one playlist, which can be searched, put in order, saved and emptied', { skip }, async () => {
+  await player.key('Escape')
+  await openFiles('Part 10.mp4', 'Part 2.mp4', 'Sea song.mp3')
+  await plays('Part 10')
+  await player.key('Space')
+  await openTab('Playlist')
+  const names = () => player.words('.queue-row:not(.leaving) .queue-words > span')
+  const order = (...wanted) => until(async () => (await names()).join() === wanted.join(), `the order ${wanted.join(', ')}`)
+  await order('Part 10', 'Part 2', 'Sea song')
+  await player.wait('.total', '3 files, 50 sec')
+
+  await player.click('.queue-row', 'Part 10', { button: 'right' })
+  await player.press('Sort by name')
+  await order('Part 2', 'Part 10', 'Sea song')
+  await player.run('() => find(".queue-main", "Sea song")[0].focus()')
+  await player.key('Alt+ArrowUp')
+  await order('Part 2', 'Sea song', 'Part 10')
+  const [from, to] = [await player.spot('.queue-row', 'Part 2'), await player.spot('.queue-row', 'Part 10')]
+  await player.mouse('mousePressed', from.x, from.y, { button: 'left', buttons: 1, clickCount: 1 })
+  for (let step = 1; step <= 8; step++) await player.mouse('mouseMoved', from.x, from.y + (to.y - from.y) * step / 8, { button: 'left', buttons: 1 })
+  await player.mouse('mouseReleased', to.x, to.y, { button: 'left', clickCount: 1 })
+  await order('Sea song', 'Part 10', 'Part 2')
+  await player.picture('playlist')
+
+  await player.fill('input[aria-label="Search the playlist"]', 'part')
+  await order('Part 10', 'Part 2')
+  await player.key('Escape')
+  await order('Sea song', 'Part 10', 'Part 2')
+  await app.set({ choose: [at('Low tide.flac')] })
+  await player.press('Add')
+  await order('Sea song', 'Part 10', 'Part 2', 'Low tide')
+  await player.drop(at('Harbour film.mp4'))
+  await plays('Harbour film')
+  await order('Harbour film')
+
+  await openFiles('Part 2.mp4', 'Part 10.mp4')
+  await order('Part 2', 'Part 10')
+  const list = path.join(films, 'My list.m3u8')
+  await app.set({ choose: [list] })
+  await player.press('Save as a playlist')
+  await player.wait('.toast', 'Playlist saved')
+  assert.match(await fs.readFile(list, 'utf8'), /^#EXTM3U\n[^]*Part 2\.mp4\n[^]*Part 10\.mp4/)
+  await player.click('.queue-row .remove', 'Remove Part 2')
+  await order('Part 10')
+  await player.press('Empty the playlist')
+  await player.wait('#empty h2', 'Nothing playing')
+  await player.click('#empty .recent button', 'Part 2')
+  await plays('Part 2')
+  await openFiles('My list.m3u8')
+  await order('Part 2', 'Part 10')
+  await until(async () => (await film()).title === 'Part 10', 'the next one to start by itself', 12_000)
+})
+
+test('app 54. music shows its name, its singer and the visualiser', { skip }, async () => {
+  await openFiles('Sea song.mp3')
+  await plays('Sea song')
+  assert.equal(await player.words('.song').then(([name]) => name), 'Sea song')
+  await player.wait('.artist', 'The Tides')
+  const drawn = () => player.run(`() => {
+    const canvas = document.querySelector('#visual')
+    const pen = Object.assign(document.createElement('canvas'), { width: 80, height: 60 }).getContext('2d')
+    pen.drawImage(canvas, 0, 0, 80, 60)
+    return pen.getImageData(0, 0, 80, 60).data.filter((value, i) => i % 4 === 3 && value > 20).length
+  }`)
+  for (const [i, name] of ['Columns', 'Wave', 'Halo', 'Drift', 'Meters'].entries()) {
+    await openTab('Picture')
+    await player.press(name)
+    await player.wait('button[aria-pressed=true]', name)
+    await until(async () => (await drawn()) > 20, `${name} to move`)
+    if (!i) await player.picture('music')
+  }
+  await player.press('Columns')
+  await player.key('Shift+s')
+  await said('There is no picture to save')
+})
+
+test('app 55. a film goes on where it was stopped, with its bookmarks', { skip }, async () => {
+  await openFiles('Harbour film.mp4')
+  await plays('Harbour film')
+  await goTo('0:50')
+  await player.key('Shift+b')
+  await openTab('Playback')
+  await player.fill('.stops .name', 'The boat')
+  await player.key('Enter')
+  await until(async () => Object.values((await memory()).bookmarks).flat().some(({ at, name }) => name === 'The boat' && Math.round(at) === 50), 'the bookmark')
+  await app.main(() => { electron.BrowserWindow.getFocusedWindow().close() })
+  await until(async () => (await app.main(() => electron.BrowserWindow.getAllWindows().length)) === 1, 'the player to close')
+  assert.equal(await app.quit(), 0)
+
+  await app.start([at('Harbour film.mp4')])
+  await app.list()
+  player = await app.player()
+  await player.wait('.toast', 'Carried on at 0:5')
+  await plays('Harbour film')
+  assert.ok((await film()).at >= 50)
+  await openTab('Playback')
+  assert.equal(await player.run('() => find(".stops .name")[0].value'), 'The boat')
+  await player.click('.toast button', 'Start over')
+  await until(async () => (await film()).at < 5, 'the beginning')
+  await player.click('.stops .stop', 'Go to 0:50')
+  await until(async () => (await film()).at >= 50, 'the bookmark')
+})
+
+test('app 56. the menu bar and the right-click menu work the player', { skip }, async () => {
+  await player.key('Escape')
+  for (const [labels, text] of [[['Playback', 'Jump', 'Back 10 Seconds'], '0:4'], [['Playback', 'Faster'], 'Speed 1.25×'], [['Playback', 'Normal Speed'], 'Speed 1×'], [['Audio', 'Mute'], 'Sound off'], [['Audio', 'Mute'], 'Sound on'], [['Video', 'Rotate'], 'Turned 90°'], [['Subtitles', 'Subtitles Off'], 'Subtitles off']]) {
+    await app.menu(...labels)
+    await said(text)
+  }
+  await app.menu('Video', 'Keep on Top')
+  await until(() => app.main(() => electron.BrowserWindow.getFocusedWindow().isAlwaysOnTop()), 'the window to stay on top')
+  await app.menu('Video', 'Keep on Top')
+
+  await player.click('#screen', undefined, { button: 'right' })
+  const items = await player.words('.menu button')
+  assert.equal(items.length, 17, items.join(', '))
+  await player.picture('player-menu')
+  await player.press('About this file')
+  await player.wait('.facts', '')
+  assert.match((await player.words('.pages')).join(' '), /Harbour film\.mp4.*1 min 40 sec.*H\.264.*640 × 360.*25 a second.*AAC/)
+  await player.key('Escape')
+  await player.click('#screen', undefined, { button: 'right' })
+  await app.take()
+  await player.press('Show in Finder')
+  await until(async () => (await app.main(() => stage.did.length)), 'Finder')
+  assert.deepEqual(await app.take(), [['show', at('Harbour film.mp4')]])
+
+  await app.main(() => { electron.BrowserWindow.getAllWindows().find(one => one.webContents.getURL().includes('/ui/index.html')).focus() })
+  await until(() => app.main(() => !electron.Menu.getApplicationMenu().getMenuItemById('player-play').enabled), 'the player’s menu items to dim')
+  await assert.rejects(app.menu('Playback', 'Play or Pause'), /dimmed/)
+})
+
+test('app 57. what can’t be played is said in plain words', { skip }, async () => {
+  await app.take()
+  await app.file(at('Damaged.mp4'))
+  await until(async () => (await app.main(() => stage.did.length)), 'the message')
+  assert.deepEqual(await app.take(), [['error', 'That can’t be played', '“Damaged.mp4” couldn’t be opened. It may be damaged, or it isn’t a film or music.']])
+  await openFiles('Damaged.mp4', 'Part 2.mp4')
+  await player.wait('dialog h2', 'Not everything could be opened')
+  await player.press('OK')
+  await plays('Part 2')
+})
+
+test('app 58. subtitles dropped on a film are switched on', { skip }, async () => {
+  await openFiles('Harbour film.mp4')
+  await plays('Harbour film')
+  await player.drop(at('Other words.srt'))
+  await said('Other words.srt')
+  await player.wait('.stage', 'Words from elsewhere')
+  await player.click('.dock button', 'Subtitles and sound tracks')
+  assert.deepEqual((await player.words('.menu button')).slice(0, 4), ['No subtitles', 'Harbour film.srt', 'Other words.srt', 'Add a subtitle file'])
+  await player.press('No subtitles')
+  await until(async () => (await player.words('.stage')).join('') === '', 'the words to go')
+  app.quiet()
 })
