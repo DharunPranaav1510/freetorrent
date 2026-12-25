@@ -93,7 +93,7 @@ export function status (row, home) {
       const who = to ? `Sharing with ${many(to, 'leecher')}` : 'Ready to share'
       return `${who}, sent back ${size(row.uploaded)}${row.goal ? ` of ${size(row.goal)}` : ''}`
     }
-    case 'paused': return row.finished ? 'Downloaded. Sharing is paused' : 'Paused'
+    case 'paused': return row.finished ? 'Downloaded. Sharing is paused.' : 'Paused'
     case 'done': return row.held ? `Downloaded. ${HELD[row.held]}` : 'Downloaded'
     case 'error': return row.error
     case 'kept': return `Saved in ${shortPath(row.dir, home)}`

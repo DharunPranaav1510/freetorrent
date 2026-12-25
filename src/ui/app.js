@@ -559,7 +559,7 @@ function chooseDrive (names) {
   return showDialog('alert', close => [h('div', { class: 'dialog-body' },
     h('img', { class: 'badge', src: BADGE, alt: '' }),
     h('h2', {}, 'Which OneDrive?'),
-    h('div', { class: 'stack' }, names.map(name => button(name, { onclick: () => close(name) })), button('Cancel', { onclick: () => close() })))])
+    h('div', { class: 'stack' }, names.map(name => button(h('span', { class: 'cut' }, name), { title: name, onclick: () => close(name) })), button('Cancel', { onclick: () => close() })))])
 }
 
 async function removeDialog (row) {
