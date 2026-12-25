@@ -21,10 +21,10 @@ await new Promise(resolve => { socket.onopen = resolve })
 let answered = 0
 let asked = 0
 let good = 0
-while (Date.now() - began < 90_000 && good < 5) {
+while (Date.now() - began < 75_000 && good < 3) {
   const proto = await send('Runtime.evaluate', { expression: 'AudioContext.prototype', objectGroup: 'x' })
-  const found = proto.late ? proto : await send('Runtime.queryObjects', { prototypeObjectId: proto.result.result.objectId, objectGroup: 'x' })
-  const now = found.late ? found : await send('Runtime.callFunctionOn', { objectId: found.result.objects.objectId, returnByValue: true, functionDeclaration: `function () {
+  const found = !proto.result?.result?.objectId ? { late: true } : await send('Runtime.queryObjects', { prototypeObjectId: proto.result.result.objectId, objectGroup: 'x' })
+  const now = !found.result?.objects ? { late: true } : await send('Runtime.callFunctionOn', { objectId: found.result.objects.objectId, returnByValue: true, functionDeclaration: `function () {
     const c = this[0], v = document.querySelector('#video')
     if (c && !c.told) { c.told = []; c.addEventListener('statechange', () => c.told.push(c.state)); const real = c.resume; c.resume = function () { c.tries = (c.tries ?? 0) + 1; return real.call(c) } }
     return c && { state: c.state, clock: c.currentTime, video: v.currentTime, paused: v.paused, ready: v.readyState, tries: c.tries, told: c.told.splice(0).join() }

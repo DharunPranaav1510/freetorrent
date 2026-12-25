@@ -4,36 +4,5 @@ f = 'src/player/ui/sound.js'
 s = open(f).read()
 start = s.index('  async resume () {')
 end = s.index('  restSoon () {')
-ways = {
-  'as-is': None,
-  'clock': '''  async resume () {
-    clearTimeout(this.resting)
-    clearTimeout(this.retry)
-    const { context } = this
-    const before = context.currentTime
-    this.retry = setTimeout(() => {
-      if (this.video.paused || context.currentTime > before) return
-      if (context.state === 'running') context.suspend().catch(() => {})
-      this.resume().catch(() => {})
-    }, 1000)
-    await context.resume()
-  }
-
-''',
-  'once': '''  async resume () {
-    clearTimeout(this.resting)
-    clearTimeout(this.retry)
-    const { context } = this
-    const before = context.currentTime
-    this.retry = setTimeout(async () => {
-      if (this.video.paused || context.currentTime > before) return
-      await Promise.race([context.suspend().catch(() => {}), new Promise(done => setTimeout(done, 1000))])
-      if (!this.video.paused) this.resume().catch(() => {})
-    }, 4000)
-    await context.resume()
-  }
-
-'''
-}
-way = ways[sys.argv[1]]
-if way: open(f, 'w').write(s[:start] + way + s[end:])
+ways = {'three': '  async resume () {\n    clearTimeout(this.resting)\n    clearTimeout(this.retry)\n    const { context } = this\n    const before = context.currentTime\n    this.retry = setTimeout(async () => {\n      if (this.video.paused || context.currentTime > before) return\n      if (!this.video.paused) this.resume().catch(() => {})\n    }, 3000)\n    await context.resume()\n  }\n\n', 'six': '  async resume () {\n    clearTimeout(this.resting)\n    clearTimeout(this.retry)\n    const { context } = this\n    const before = context.currentTime\n    this.retry = setTimeout(async () => {\n      if (this.video.paused || context.currentTime > before) return\n      if (!this.video.paused) this.resume().catch(() => {})\n    }, 6000)\n    await context.resume()\n  }\n\n', 'stop': '  async resume () {\n    clearTimeout(this.resting)\n    clearTimeout(this.retry)\n    const { context } = this\n    const before = context.currentTime\n    this.retry = setTimeout(async () => {\n      if (this.video.paused || context.currentTime > before) return\n      await Promise.race([context.suspend().catch(() => {}), new Promise(done => setTimeout(done, 1000))])\n      if (!this.video.paused) this.resume().catch(() => {})\n    }, 5000)\n    await context.resume()\n  }\n\n'}
+open(f, 'w').write(s[:start] + ways[sys.argv[1]] + s[end:])
