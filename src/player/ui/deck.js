@@ -710,14 +710,14 @@ export class Deck extends EventTarget {
 
   /** Moves all subtitles so that the next line, or the one just missed, starts now. */
   #lineNow () {
-    const [next, last] = [1, -1].map(step => this.subtitles.next(step)).map(at => at ?? Infinity)
+    const [next, last] = [1, -1].map(step => this.subtitles.next(step, this.at)).map(at => at ?? Infinity)
     const near = Math.abs(next - this.at) < Math.abs(last - this.at) ? next : last
     if (!Number.isFinite(near)) return this.say('No subtitles to line up', 'subtitles')
     this.setSubtitleDelay(this.subtitles.settings.delay + this.at - near)
   }
 
   async #line (step) {
-    const at = await this.subtitles.next(step)
+    const at = await this.subtitles.next(step, this.at)
     if (!Number.isFinite(at)) return this.say(step > 0 ? 'No later subtitles' : 'No earlier subtitles', 'subtitles')
     this.go(at)
   }
