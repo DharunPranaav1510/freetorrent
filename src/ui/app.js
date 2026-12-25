@@ -593,7 +593,7 @@ function chooseDrive (names) {
   return showDialog('alert', close => [h('div', { class: 'dialog-body' },
     h('img', { class: 'badge', src: BADGE, alt: '' }),
     h('h2', {}, 'Which OneDrive?'),
-    h('div', { class: 'stack' }, names.map(name => button(name, { onclick: () => close(name) })), button('Cancel', { onclick: () => close() })))])
+    h('div', { class: 'stack' }, names.map(name => button(h('span', { class: 'cut' }, name), { title: name, onclick: () => close(name) })), button('Cancel', { onclick: () => close() })))])
 }
 
 async function removeDialog (row) {
@@ -730,8 +730,7 @@ async function confirmDialog (preview) {
   })
   closed = true
   if (!added) return ask('cancelPreview', key).catch(() => {})
-  justAdded = added.id
-  if (rows.has(justAdded) || state.list.some(row => row.id === justAdded)) reveal(justAdded)
+  showNew(added.id)
 }
 
 /** Which films and music open with Undertow on a double-click in Finder. */
@@ -906,7 +905,14 @@ function settingsDialog () {
 
 const queue = []
 let working = false
-let justAdded = null // Shown even if a filter would hide it.
+let justAdded = null // Not in the list yet.
+
+/** Shows what was just added, even if a filter would hide it. Only once, or it
+ *  would undo what someone chooses above the list after that. */
+function showNew (id) {
+  justAdded = state.list.some(row => row.id === id) ? null : id
+  if (!justAdded) reveal(id)
+}
 
 function add (...items) {
   queue.push(...items)
@@ -944,7 +950,7 @@ async function handle (item) {
     if (known?.kept) {
       // Removed earlier with its files kept, so there is nothing to download again.
       await runMain(known)
-      justAdded = known.id
+      showNew(known.id)
       return
     }
     if (known) {
@@ -1080,8 +1086,7 @@ function show () {
   render()
   // A restarted engine doesn't know which torrent is open.
   if (openId && state.open?.id !== openId) ask('open', openId).catch(() => {})
-  if (justAdded && rows.has(justAdded)) justAdded = null
-  else if (justAdded && state.list.some(row => row.id === justAdded)) reveal(justAdded)
+  if (justAdded) showNew(justAdded)
   settingsChanged()
 }
 

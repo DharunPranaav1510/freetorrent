@@ -562,11 +562,12 @@ export class Subtitles {
     this.#show()
   }
 
-  /** The film time of the next or previous line, or null when there is none.
-   *  Moving there is up to the caller, because only the source can seek. */
-  next (step) {
+  /** The film time of the line after or before `at`, or null when there is none.
+   *  The caller knows best where that is, because a jump takes a moment to arrive,
+   *  and moves there, because only the source can seek. */
+  next (step, at) {
     const { delay, speed } = this.#settings
-    const now = this.#now()
+    const now = this.#now(at)
     const starts = this.#times.list.filter(line => !line.items || line.items.length).map(line => line.start)
     // From inside a line, "previous" means the line before it. A little is
     // allowed on either side because seeking can land just beside the start.
@@ -602,8 +603,9 @@ export class Subtitles {
   }
 
   // The exact time of the picture on screen, so moving signs stay on their object.
+  // A paused film can stand on a line that begins a little after its picture did.
   #onFrame = (now, frame) => {
-    if (frame) this.#show(null, frame.mediaTime)
+    if (frame) this.#show(null, this.#video.paused ? this.#video.currentTime : frame.mediaTime)
     this.#frame = this.#video.requestVideoFrameCallback(this.#onFrame)
   }
 

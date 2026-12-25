@@ -1,0 +1,36 @@
+# Uses the whole app with real clicks and keys on one of GitHub's Macs. The home
+# folder, the Finder, the network and OneDrive are stand-ins, see test/app/stage.js.
+name: App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-nsla4m]
+    paths: [src/**, test/app/**, .github/workflows/app.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  use:
+    runs-on: macos-15-intel # These are rarely busy.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node scripts/get-ffmpeg.js
+      - run: node -e "require('electron')"
+      - run: node --test --test-concurrency=1 --test-timeout=300000 --test-reporter=spec test/app/*.test.js
+        env: { PICTURES: pictures }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          retention-days: 7
