@@ -6,7 +6,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { describe } from '../src/player/describe.js'
-import { probe, run, SHIFT, stopAll, thumbArgs, videoArgs } from '../src/player/ffmpeg.js'
+import { measure, probe, run, SHIFT, stopAll, thumbArgs, videoArgs } from '../src/player/ffmpeg.js'
 
 let dir
 const at = name => path.join(dir, name)
@@ -91,4 +91,16 @@ test('sound that nobody can read is still listed next to a picture, so the windo
   assert.deepEqual(describe({ streams: [film, unread] }, 'a.ts').audios.map(({ codec }) => codec), ['ac4'])
   assert.deepEqual(describe({ streams: [film, unread, read] }, 'a.ts').audios.map(({ codec }) => codec), ['aac'])
   assert.equal(describe({ streams: [unread] }, 'a.ts'), null)
+})
+
+test('the length of a recording that doesn’t say it is found by reading it', async () => {
+  // Written as it was recorded, so nothing at the start knows how it ended.
+  await make('-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=25:d=9', '-c:v', 'libx264', '-preset', 'ultrafast', '-f', 'matroska', '-live', '1', at('broken-off.mkv'))
+  await make('-i', at('broken-off.mkv'), '-c', 'copy', at('raw.h264'))
+  for (const name of ['broken-off.mkv', 'raw.h264']) {
+    const item = await look(name)
+    assert.equal(item.duration, 0, name)
+    const found = await measure(at(name), item.videos[0], item.start)
+    assert.ok(Math.abs(found - 9) < 0.05, `${name} is ${found} seconds long`)
+  }
 })

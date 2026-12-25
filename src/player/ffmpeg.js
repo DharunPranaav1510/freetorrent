@@ -102,6 +102,16 @@ export async function probe (file, { signal } = {}) {
   return JSON.parse(await run('ffprobe', ['-hide_banner', '-loglevel', 'error', ...LOCAL, '-of', 'json', '-show_format', '-show_streams', '-show_chapters', '-i', `file:${file}`], { signal, timeout: 30_000 }))
 }
 
+/** How long a file is that doesn't say so itself, such as a recording that was
+ *  broken off. That takes reading all of it, a few seconds for the largest.
+ *  Zero if there is no telling. */
+export async function measure (file, { index, fps = 0 }, begin, { signal } = {}) {
+  const lines = String(await run('ffprobe', ['-hide_banner', '-loglevel', 'error', ...LOCAL, '-select_streams', String(index), '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', '-i', `file:${file}`], { signal, timeout: 120_000, anyway: true })).trim().split('\n')
+  const last = lines.reduce((latest, line) => Math.max(latest, parseFloat(line) || 0), 0)
+  const one = fps ? 1 / fps : 0
+  return last ? last - begin + one : lines.length * one // Raw pictures have no times, so they are counted.
+}
+
 // ---------------------------------------------------------------------------
 // Playing
 

@@ -238,6 +238,7 @@ export class Source extends EventTarget {
   #target = 0
   #placed = 0
   #moving = false
+  #over = false // Nothing is open, because there was nothing more to play.
   #startedAt = 0
   #later = null
   #refreshes = {}
@@ -358,6 +359,12 @@ export class Source extends EventTarget {
     return Math.max(this.#duration, ...Object.values(this.#feeds).map(feed => feed.end))
   }
 
+  setLength (seconds) {
+    if (this.#duration) return // Played to the end by now, which is more exact.
+    this.#duration = seconds
+    this.#tellLength()
+  }
+
   get buffered () {
     return this.#ranges.map(([from, to]) => [from, Math.min(to, this.duration)])
   }
@@ -441,6 +448,7 @@ export class Source extends EventTarget {
   }
 
   #close () {
+    this.#over = false
     for (const feed of Object.values(this.#feeds)) feed.stop()
     this.#feeds = {}
     this.#media = null
@@ -535,6 +543,7 @@ export class Source extends EventTarget {
 
   /** Brings the picture to the wanted moment, the quickest way there is. */
   #go () {
+    if (this.#over) return this.#open()
     if (!this.#media) return // Still opening, which ends at the wanted moment by itself.
     if (this.#lineup(this.#target).join() !== Object.keys(this.#feeds).join()) return this.#open()
     clearTimeout(this.#later)
@@ -675,6 +684,7 @@ export class Source extends EventTarget {
   /** A file that was cut off has nothing here, though it says it does. */
   #pastEnd () {
     this.#close()
+    this.#over = true
     this.#video.pause()
     this.#moving = false
     this.#emit('seeked')

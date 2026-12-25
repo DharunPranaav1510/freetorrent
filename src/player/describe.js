@@ -3,8 +3,10 @@
 
 import path from 'node:path'
 
-const VIDEO = ['mkv', 'mk3d', 'mp4', 'm4v', 'mov', 'qt', 'webm', 'avi', 'divx', 'wmv', 'asf', 'mpg', 'mpeg', 'mpe', 'm1v', 'm2v', 'vob', 'ts', 'm2ts', 'mts', 'm2t', 'flv', 'f4v', 'ogv', 'ogm', '3gp', '3g2', 'rm', 'rmvb', 'mxf', 'dv', 'nut', 'wtv', 'y4m', 'h264', 'h265', 'hevc', 'ivf']
-const AUDIO = ['mp3', 'm4a', 'm4b', 'aac', 'flac', 'alac', 'ogg', 'oga', 'opus', 'spx', 'wav', 'wave', 'w64', 'aif', 'aiff', 'aifc', 'caf', 'wma', 'ape', 'wv', 'tta', 'tak', 'mpc', 'ac3', 'eac3', 'ec3', 'dts', 'dtshd', 'thd', 'mka', 'mp2', 'amr', 'au', 'dsf', 'dff', 'ra']
+const VIDEO = ['mkv', 'mk3d', 'mp4', 'm4v', 'mov', 'qt', 'webm', 'avi', 'divx', 'wmv', 'asf', 'mpg', 'mpeg', 'mpe', 'm1v', 'm2v', 'vob', 'ts', 'm2ts', 'mts', 'm2t', 'flv', 'f4v', 'ogv', 'ogm', '3gp', '3g2', 'rm', 'rmvb', 'mxf', 'dv', 'nut', 'wtv', 'y4m', 'h264', 'h265', 'hevc', 'ivf',
+  '264', '265', '266', '3gp2', '3gpp', 'amv', 'avc', 'bik', 'dvr-ms', 'evo', 'gxf', 'm2p', 'mp2v', 'mp4v', 'mpeg1', 'mpeg2', 'mpv', 'nsv', 'nuv', 'obu', 'ogx', 'roq', 'tod', 'tp', 'trp', 'vc1', 'vro', 'vvc', 'wm']
+const AUDIO = ['mp3', 'm4a', 'm4b', 'aac', 'flac', 'alac', 'ogg', 'oga', 'opus', 'spx', 'wav', 'wave', 'w64', 'aif', 'aiff', 'aifc', 'caf', 'wma', 'ape', 'wv', 'tta', 'tak', 'mpc', 'ac3', 'eac3', 'ec3', 'dts', 'dtshd', 'thd', 'mka', 'mp2', 'amr', 'au', 'dsf', 'dff', 'ra',
+  '3ga', 'a52', 'aa3', 'adts', 'aob', 'awb', 'bwf', 'f4a', 'f4b', 'm4r', 'mlp', 'mp1', 'mpa', 'mpga', 'oma', 'rf64', 'shn', 'voc', 'vqf', 'weba']
 const LISTS = ['m3u', 'm3u8', 'pls', 'xspf']
 const SUBTITLES = ['srt', 'ass', 'ssa', 'vtt', 'sub', 'smi', 'sami', 'txt']
 
