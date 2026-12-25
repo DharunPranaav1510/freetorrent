@@ -36,6 +36,7 @@ async function until (check, what, ms = 40_000) {
     try {
       const value = await check()
       if (value) return value
+      last = null
     } catch (err) { last = err }
     if (Date.now() > end) throw new Error(`Waited too long for: ${what}${last ? ` (${last.message})` : ''}`)
     await sleep(200)
@@ -115,8 +116,12 @@ async function open (...args) {
   await until(rows, 'the window')
 }
 
-/** What macOS noted about Undertow and the microphone. Playing never needs it. */
-const microphone = () => spawnSync('log', ['show', '--last', '5m', '--style', 'compact', '--predicate', 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "in.dharun.undertow" AND eventMessage CONTAINS "kTCCServiceMicrophone"'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 }).stdout.split('\n').slice(1).join('\n').trim()
+/** Answers "Undertow would like to access the microphone" with no. macOS asks
+ *  that where one device both plays and records, as on GitHub's Intel Macs. */
+const refuse = () => {
+  const { status } = spawnSync('osascript', ['-e', 'tell application "System Events" to click (first button of window 1 of process "UserNotificationCenter" whose name starts with "Don")'], { stdio: 'ignore', timeout: 10_000 })
+  if (status === 0) console.log('  macOS asked for the microphone, and the answer was no')
+}
 
 /** Where Undertow's main thread is, the deepest part last. */
 function busyWith (pid) {
@@ -138,6 +143,12 @@ async function useIt () {
   await fs.mkdir(data, { recursive: true })
   await fs.mkdir(downloads, { recursive: true })
   await fs.writeFile(path.join(data, 'state.json'), JSON.stringify({ version: 1, settings: { log: false, careful: false, dir: downloads }, records: [] }))
+
+  // A Mac that has just been made takes up to two minutes to give any app its
+  // first icon, and until then that app can't show a thing.
+  const asked = Date.now()
+  execFileSync('osascript', ['-l', 'JavaScript', '-e', 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("/Applications/Safari.app").size.width'], { timeout: 300_000 })
+  console.log(`  macOS gave its first icon after ${Math.round((Date.now() - asked) / 1000)} seconds`)
 
   run('hdiutil', 'attach', '-nobrowse', '-readonly', path.join(root, 'dist', image))
   const inImage = '/Volumes/Undertow/Undertow.app'
@@ -184,7 +195,7 @@ async function useIt () {
   say('A magnet link downloads, byte for byte')
 
   const playing = async () => {
-    const at = await until(() => inPlayer('const v = document.querySelector("#video"); return v.videoWidth && v.currentTime > 0.5 && !v.paused && v.currentTime'), 'the film to play')
+    const at = await until(() => inPlayer('const v = document.querySelector("#video"); return v.videoWidth && v.currentTime > 0.5 && !v.paused && v.currentTime').then(at => at || refuse()), 'the film to play')
     await until(() => inPlayer(`return document.querySelector("#video").currentTime > ${at + 1}`), 'the film to go on')
     return inPlayer('const v = document.querySelector("#video"); const c = document.createElement("canvas"); c.width = 64; c.height = 36; const p = c.getContext("2d"); p.drawImage(v, 0, 0, 64, 36); const d = p.getImageData(0, 0, 64, 36).data; const seen = new Set(); for (let i = 0; i < d.length; i += 4) seen.add((d[i] >> 5) * 64 + (d[i + 1] >> 5) * 8 + (d[i + 2] >> 5)); return { width: v.videoWidth, colours: seen.size, dropped: v.getVideoPlaybackQuality().droppedVideoFrames }')
   }
@@ -192,7 +203,6 @@ async function useIt () {
   let picture = await playing()
   assert.ok(picture.colours > 10, `the picture has only ${picture.colours} colours`)
   screen('film playing')
-  assert.equal(microphone(), '', 'macOS was asked for the microphone')
   say(`A downloaded film plays, with a picture: ${JSON.stringify(picture)}`)
   run('open', '-a', APP, sender.other)
   await until(() => inPlayer('return document.body.textContent.includes("from Finder")'), 'the second film')
@@ -207,16 +217,16 @@ async function useIt () {
   await tool('Test film', 'Remove')
   await press('Keep files')
   await until(async () => !(await rows()).length, 'it to leave the list')
-  await press('Downloaded', '.tabs')
+  await until(() => press('Downloaded1', '.tabs'), 'Downloaded to count it')
   await until(async () => (await rows())[0]?.status === 'kept', 'it to be under Downloaded')
   run('open', '-a', APP, sender.torrent) // Adding it again puts it back.
   await until(() => inList('return [...document.querySelectorAll(".tab")].find(el => el.textContent.startsWith("All")).textContent === "All1"'), 'it to be back in the list')
   say('Removed torrents wait under Downloaded, and a .torrent file from Finder puts one back')
 
-  const asked = JSON.parse(await inList('return JSON.stringify({ home: await window.undertow.call("setHome"), apps: await window.undertow.call("mediaApps") })'))
-  console.log(`  Home network recognised: ${asked.home.ok ? Boolean(asked.home.value.home) : asked.home.message}`)
-  assert.equal(asked.apps.ok, true)
-  console.log(`  Films open with: ${asked.apps.value.map(({ id, app }) => `${id} ${app || 'nothing'}`).join(', ')}`)
+  const told = JSON.parse(await inList('return JSON.stringify({ home: await window.undertow.call("setHome"), apps: await window.undertow.call("mediaApps") })'))
+  console.log(`  Home network recognised: ${told.home.ok ? Boolean(told.home.value.home) : told.home.message}`)
+  assert.equal(told.apps.ok, true, told.apps.message)
+  console.log(`  Films open with: ${told.apps.value.map(({ id, app }) => `${id} ${app || 'nothing'}`).join(', ')}`)
 
   await quit()
   await open()
