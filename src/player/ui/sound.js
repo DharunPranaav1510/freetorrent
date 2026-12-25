@@ -503,14 +503,21 @@ export class Sound extends EventTarget {
     this.graph.input.connect(counter)
   }
 
-  /** Tries again every second. Where one device both plays and records, macOS
-      asks about the microphone first, and a try made before the answer is lost. */
+  /** Where one device both plays and records, macOS asks about the microphone
+      first, and until the answer the sound can't start. So this looks after five
+      seconds whether it runs, and tries again. It has to be stopped before each
+      try: when tries pile up, none of them works, not even after the answer. */
   async resume () {
     clearTimeout(this.resting)
     clearTimeout(this.retry)
-    if (this.context.state === 'running') return
-    this.retry = setTimeout(() => { if (!this.video.paused) this.resume().catch(() => {}) }, 1000)
-    await this.context.resume()
+    const { context, video } = this
+    const before = context.currentTime
+    this.retry = setTimeout(async () => {
+      if (video.paused || context.currentTime > before) return
+      await Promise.race([context.suspend().catch(() => {}), new Promise(resolve => setTimeout(resolve, 1000))])
+      if (!video.paused) this.resume().catch(() => {})
+    }, 5000)
+    await context.resume()
   }
 
   restSoon () {
