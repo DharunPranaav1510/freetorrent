@@ -49,7 +49,7 @@ Drag the new one to Applications and press Replace. macOS may ask again about th
 - **`command not found: npm`.** Install Node.js, then open a new Terminal window.
 - **`No such file or directory` after `cd freetorrent`.** The folder is where you ran `git clone`. In a new Terminal window that is normally your home folder.
 - **`npm audit` shows problems.** Don't run `npm audit fix --force`. It replaces parts with versions that don't work.
-- **macOS asks about the microphone when a film starts.** It does that when your speakers or headphones also have a microphone. Undertow never records. Press "Don't Allow" and the film plays with sound.
+- **macOS asks about the microphone when a film starts.** It does that when your speakers or headphones also have a microphone. Undertow never records. Press "Don't Allow", and the film still plays.
 - **macOS asks about devices on your local network.** Undertow uses that to find people near you with the same torrent, and to ask your router to let others connect. Downloads also work without it, only sometimes slower.
 - **Links in the browser don't open Undertow.** Open the copy in Applications, go to Settings and press "Open them with Undertow".
 
