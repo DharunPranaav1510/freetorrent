@@ -12,15 +12,19 @@ concurrency:
 jobs:
   probe:
     runs-on: macos-26-intel
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci --ignore-scripts
-      - run: node .github/probe/padding.mjs
-      - name: The same while other tests run
+      - run: node .github/probe/watch-d10.mjs
+      - name: Only the downloads
+        run: node --test test/downloads.test.js | grep -E "d[0-9]+\\." ; cat /tmp/d10.txt; rm -f /tmp/d10.txt
+      - name: All tests at once, three times
         run: |
-          node --test test/reliability.test.js test/engine.test.js > /dev/null 2>&1 &
-          sleep 3
-          node .github/probe/padding.mjs
+          for i in 1 2 3; do
+            (while sleep 4; do top -l 1 -n 7 -o cpu -stats command,cpu,mem | sed -n '1,4p;7,20p' | tr '\n' '|'; echo; done) > /tmp/top.txt & T=$!
+            node --test --test-timeout=180000 test/*.test.js | grep -E "✖|d10|d11|^ℹ (pass|fail|dur)" || true
+            kill $T; cat /tmp/d10.txt; rm -f /tmp/d10.txt; cut -c1-520 /tmp/top.txt
+          done
