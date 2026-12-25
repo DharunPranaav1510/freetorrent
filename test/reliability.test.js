@@ -345,13 +345,14 @@ test('r12. the log never names a torrent', async () => {
   for (const line of engine.logs) assert.doesNotMatch(line, new RegExp(`secret|holiday|${id}|${path.basename(dir)}`, 'i'))
 })
 
-test('r13. a full or broken disk gives a clear answer, and trying again carries on', async () => {
+test('r13. a full or broken disk gives a clear answer, and trying again carries on', async t => {
   const torrent = makeTorrent('Full', { 'a.bin': randomBytes(1000 * KB), 'b.bin': randomBytes(KB) })
-  const sender = await send(torrent, { uploadLimit: 2000 * KB })
+  const sender = await send(torrent, { uploadLimit: 400 * KB })
   const { engine, dir } = await fresh()
   const id = await add(engine, torrent)
   meet(engine, id, sender)
   const { open } = fs
+  t.after(() => { fs.open = open }) // Or every test after a failure would fail too.
   for (const [code, text] of [['ENOSPC', TEXT.full], ['EIO', TEXT.disk], ['EACCES', TEXT.permission]]) {
     const before = row(engine, id).have
     await until(() => row(engine, id).have > before, 'some data')

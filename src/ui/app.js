@@ -115,10 +115,14 @@ function drawGraph (canvas, past) {
 // ---------------------------------------------------------------------------
 // Rows
 
-const MARKS = { downloading: 'down', sharing: 'up', done: 'tick', paused: 'pause', queued: 'clock', looking: 'look', finding: 'look', checking: 'check', error: 'warn' }
+const MARKS = { downloading: 'down', sharing: 'up', done: 'tick', paused: 'pause', queued: 'clock', looking: 'look', finding: 'look', checking: 'check', error: 'warn', kept: 'tick', part: 'pause', away: 'warn' }
+
+/** Everything there is: the list, and what was removed from it with its files kept. */
+const everything = () => [...state.list, ...state.kept]
 
 /** What the first button of a row does right now. */
 function mainAction (row) {
+  if (row.kept) return { icon: 'back', label: 'Put back in the list', command: 'putBack' }
   if (row.status === 'error') return { icon: 'retry', label: 'Try again', command: 'resume' }
   if (row.status === 'paused') return { icon: 'play', label: 'Resume', command: 'resume' }
   if (row.status === 'done' && row.held) return { icon: 'pause', label: 'Pause sharing', command: 'pause' }
@@ -127,9 +131,23 @@ function mainAction (row) {
 }
 
 const act = (command, ...args) => ask(command, ...args).catch(err => alertBox('That didn’t work', err.message))
+
+/** Does what the first button says. */
+async function runMain (row) {
+  if (!row.kept) return act(mainAction(row).command, row.id)
+  try {
+    await ask('putBack', row.id)
+    toast('back', 'Back in the list', { label: 'Show', run: () => reveal(row.id) })
+  } catch (err) {
+    alertBox('That didn’t work', err.message)
+  }
+}
+
 const copyLink = id => ask('copyLink', id).then(() => toast('link', 'Magnet link copied'), err => alertBox('That didn’t work', err.message))
 
 const copying = new Map() // Copies to OneDrive under way: from 0 to 1.
+
+const canUpload = row => row.finished && !['error', 'away'].includes(row.status)
 
 /** What the cloud button and the menu do right now. */
 function cloudAction (row) {
@@ -158,7 +176,7 @@ function makeRow (id) {
   const label = h('span', { class: 'cut' })
   const name = h('button', { type: 'button', class: 'name', onclick: () => toggle(id) }, icon('arrow', 12), label)
   const tool = (glyph, onclick, kind = '') => h('button', { type: 'button', class: `tool ${kind}`, onclick }, ...(glyph ? [icon(glyph)] : []))
-  const main = tool(null, () => act(mainAction(view.row).command, id))
+  const main = tool(null, () => runMain(view.row))
   const watch = tool('film', () => act('play', id))
   const cloud = tool('cloud', () => toOneDrive(view.row))
   const show = tool('folder', () => act('show', id))
@@ -189,7 +207,7 @@ function makeRow (id) {
       el.dataset.status = row.status
       mark.replaceChildren(icon(MARKS[row.status]))
       if (before && MARKS[before.status] !== MARKS[row.status]) pop(mark.firstChild)
-      bar.hidden = row.status === 'done'
+      bar.hidden = row.kept || row.status === 'done'
     }
     if (before?.status !== row.status || before.name !== row.name || before.held !== row.held) {
       const action = mainAction(row)
@@ -206,9 +224,10 @@ function makeRow (id) {
       bar.setAttribute('aria-label', `${row.status === 'sharing' ? 'Sent back' : 'Progress'}: ${row.name}`)
     }
     const part = copying.get(id)
-    if (watch.hidden === Boolean(row.plays)) watch.hidden = !row.plays
+    const noFilm = !row.plays || row.status === 'away'
+    if (watch.hidden !== noFilm) watch.hidden = noFilm
     const upload = cloudAction(row)
-    const noCloud = !row.finished || row.status === 'error'
+    const noCloud = !canUpload(row)
     if (cloud.hidden !== noCloud) cloud.hidden = noCloud
     if (cloud.title !== upload.label) {
       cloud.replaceChildren(icon(upload.icon))
@@ -228,7 +247,7 @@ function makeRow (id) {
       fill.style.width = `${level * 100}%`
       bar.setAttribute('aria-valuenow', Math.floor(level * 100))
     }
-    setText(words, part === undefined ? status(row) : `Copying to OneDrive, ${percent(part, 1)}`)
+    setText(words, part === undefined ? status(row, home) : `Copying to OneDrive, ${percent(part, 1)}`)
     setText(more, part === undefined ? source(row) : '')
     setText(amount, progress(row))
     down.show(row.down)
@@ -240,7 +259,7 @@ function makeRow (id) {
     if (isOpen && state.open?.id === id) {
       if (!view.details) {
         el.querySelector('.details')?.remove() // Still closing.
-        view.details = makeDetails(id)
+        view.details = makeDetails(id, row.kept)
         el.append(view.details.el)
         view.details.update(row, state.open)
         unfold(view.details.el)
@@ -264,13 +283,13 @@ function toggle (id, force) {
 }
 
 /** A list of files with tick boxes. Used in the open row and when confirming.
- *  `keepOne` stops the last tick from being taken away. */
-function fileList (files, { keepOne = false, onchange, onopen } = {}) {
+ *  `keepOne` stops the last tick from being taken away. `plain` has no tick boxes. */
+function fileList (files, { keepOne = false, plain = false, onchange, onopen } = {}) {
   const items = files.map(file => {
     const box = h('input', { type: 'checkbox', checked: file.selected ?? true, onchange: changed })
     const amount = h('span', { class: 'size' })
     const open = onopen && h('button', { type: 'button', class: 'link', 'aria-label': `${file.plays ? 'Play' : 'Open'} ${file.path}`, onclick: () => onopen(file) }, file.plays ? 'Play' : 'Open')
-    const el = h('li', { class: 'file' }, h('label', {}, box, h('span', { class: 'cut', title: file.path }, file.path)), amount, open)
+    const el = h('li', { class: 'file' }, h(plain ? 'div' : 'label', { class: 'what' }, plain ? null : box, h('span', { class: 'cut', title: file.path }, file.path)), amount, open)
     return { file, box, amount, open, el }
   })
   let full = false
@@ -311,13 +330,13 @@ function fileList (files, { keepOne = false, onchange, onopen } = {}) {
   }
 
   const el = h('ul', { class: 'files' },
-    items.length > 1 ? h('li', { class: 'file all' }, h('label', {}, all, h('span', { class: 'cut' }, `All ${items.length} files`))) : null,
+    items.length > 1 && !plain ? h('li', { class: 'file all' }, h('label', { class: 'what' }, all, h('span', { class: 'cut' }, `All ${items.length} files`))) : null,
     items.map(item => item.el))
   update(files.map(file => ({ selected: true, ...file })))
   return { el, update, chosen, count: items.length }
 }
 
-function makeDetails (id) {
+function makeDetails (id, kept) {
   const canvas = h('canvas', { class: 'map', 'aria-hidden': 'true' })
   const fact = (name, title) => {
     const value = h('dd')
@@ -335,6 +354,7 @@ function makeDetails (id) {
   const place = h('div')
   const saved = h('p', { class: 'saved' })
   const el = h('div', { class: 'details' }, canvas, facts, speeds, place, saved)
+  if (kept) for (const part of [canvas, facts, speeds, saved]) part.hidden = true
   let files = null
   let saving = 0
   let drawn = ''
@@ -352,12 +372,15 @@ function makeDetails (id) {
       plotted = null
     },
     update (row, open) {
-      if (open.files && files?.count !== open.files.length) {
-        files = fileList(open.files, { keepOne: true, onchange: choose, onopen: file => act(file.plays ? 'play' : 'openFile', id, file.index) })
+      // Of a removed torrent, only what was downloaded matters.
+      const shown = kept ? open.files?.filter(file => file.selected || file.done) : open.files
+      if (shown && files?.count !== shown.length) {
+        files = fileList(shown, { keepOne: true, plain: kept, onchange: choose, onopen: file => act(file.plays ? 'play' : 'openFile', id, file.index) })
         place.replaceChildren(files.el)
       }
       // While a change is being saved, an older snapshot must not undo a tick.
-      files?.update(open.files, saving === 0)
+      files?.update(shown, saving === 0)
+      if (kept) return
       const who = row.swarm
       seeders.show(who && connected(who.seeders, who.allSeeders))
       leechers.show(who && connected(who.leechers, who.allLeechers))
@@ -405,17 +428,27 @@ function takeNote (before, now) {
 
 const tabs = FILTERS.map(({ id, label }) => {
   const total = h('span', { class: 'count' })
-  const el = h('button', { type: 'button', class: 'tab', onclick: () => { filter = FILTERS.find(f => f.id === id); render() } }, label, total)
+  const el = h('button', { type: 'button', class: 'tab', onclick: () => choose(FILTERS.find(f => f.id === id)) }, label, total)
   return { id, el, total }
 })
+
+function choose (next) {
+  filter = next
+  render()
+  lookAtKept()
+}
+
+/** The files of removed torrents can be moved or deleted in Finder at any time. */
+const lookAtKept = () => { if (state?.kept.length) ask('checkKept').catch(() => {}) }
 
 let slid = '' // What the pale pill was last placed for.
 
 function renderFilters () {
-  $('filters').hidden = state.list.length === 0
-  if (!state.list.length) return
+  const all = everything()
+  $('filters').hidden = all.length === 0
+  if (!all.length) return
   tabs.forEach(({ id, el, total }, i) => {
-    setText(total, count(state.list.filter(FILTERS[i].has).length))
+    setText(total, count(all.filter(FILTERS[i].has).length))
     if (el.ariaPressed !== String(id === filter.id)) el.ariaPressed = id === filter.id
   })
   // Measuring makes the page work out its layout, so only do it when something moved.
@@ -429,7 +462,7 @@ function renderFilters () {
   }
 
   const running = state.list.some(row => !['paused', 'done', 'error'].includes(row.status))
-  $('all').hidden = !running && !state.list.some(row => row.status === 'paused')
+  $('all').hidden = filter.id === 'kept' || !running && !state.list.some(row => row.status === 'paused')
   const words = running ? 'Pause all' : 'Resume all'
   if ($('all').textContent !== words) {
     const first = !$('all').textContent
@@ -440,9 +473,9 @@ function renderFilters () {
 
 /** Makes sure a torrent can be seen, whatever is chosen above the list. */
 function reveal (id) {
-  const row = state.list.find(row => row.id === id)
+  const row = everything().find(row => row.id === id)
   if (row && !(filter.has(row) && matches(row.name, search))) {
-    filter = FILTERS[0]
+    filter = FILTERS.find(filter => filter.has(row))
     $('find').value = search = ''
     render()
   }
@@ -456,14 +489,18 @@ function render () {
   down.show(state.down)
   up.show(state.up)
   const list = $('list')
-  const shown = state.list.filter(row => filter.has(row) && matches(row.name, search))
+  const all = everything()
+  if (!all.length) filter = FILTERS[0]
+  const kept = filter.id === 'kept'
+  const shown = all.filter(row => filter.has(row) && matches(row.name, search))
+  const nothing = !kept && state.list.length === 0
   list.hidden = shown.length === 0
-  $('empty').hidden = state.list.length > 0
-  $('none').hidden = shown.length > 0 || state.list.length === 0
+  $('empty').hidden = !nothing
+  $('none').hidden = nothing || shown.length > 0
   if (!$('none').hidden) setText($('none'), search.trim() ? `Nothing matches “${search.trim()}”.` : filter.none)
   renderFilters()
 
-  const alive = new Set(state.list.map(row => row.id))
+  const alive = new Map(all.map(row => [row.id, Boolean(row.kept)]))
   const visible = new Set(shown.map(row => row.id))
   for (const [id, view] of rows) {
     if (visible.has(id)) continue
@@ -473,7 +510,7 @@ function render () {
       if (next) rows.get(next.dataset.id).focus()
     }
     rows.delete(id)
-    if (alive.has(id)) {
+    if (alive.get(id) === Boolean(view.row.kept)) { // Only hidden by what is chosen above.
       view.el.remove()
       continue
     }
@@ -504,11 +541,11 @@ function rowMenu (event, row) {
   const action = mainAction(row)
   const cloud = cloudAction(row)
   const items = [
-    ...(row.plays ? [item('film', 'Play in Undertow', () => act('play', row.id))] : []),
-    item(action.icon, action.label, () => act(action.command, row.id)),
+    ...(row.plays && row.status !== 'away' ? [item('film', 'Play in Undertow', () => act('play', row.id))] : []),
+    item(action.icon, action.label, () => runMain(row)),
     item('folder', 'Show in Finder', () => act('show', row.id)),
     item('link', 'Copy magnet link', () => copyLink(row.id)),
-    ...(row.finished && row.status !== 'error' ? [item(cloud.icon, cloud.label, () => toOneDrive(row))] : []),
+    ...(canUpload(row) ? [item(cloud.icon, cloud.label, () => toOneDrive(row))] : []),
     item('remove', 'Remove', () => removeDialog(row))
   ]
   showMenu(event, row.name, [...items.slice(0, -1), null, items.at(-1)])
@@ -528,13 +565,15 @@ function chooseDrive (names) {
 async function removeDialog (row) {
   const choice = await showDialog('alert', close => [h('div', { class: 'dialog-body' },
     h('img', { class: 'badge', src: BADGE, alt: '' }),
-    h('h2', {}, 'Remove from the list?'),
+    h('h2', {}, row.kept ? 'Remove from Downloaded?' : 'Remove from the list?'),
     h('p', { class: 'sub' }, row.name),
     h('div', { class: 'stack' },
       button('Keep files', { class: 'main', autofocus: true, onclick: () => close('keep') }),
       button('Move files to Trash', { class: 'danger', onclick: () => close('trash') }),
       button('Cancel', { onclick: () => close() })))])
-  if (choice) act('remove', row.id, choice === 'trash')
+  if (!choice) return
+  const kept = await act('remove', row.id, choice === 'trash')
+  if (kept) toast('tick', 'Moved to Downloaded', { label: 'Show', run: () => reveal(row.id) })
 }
 
 /** The "Add a torrent" dialog. Its answer is a preview, ready to confirm. */
@@ -842,7 +881,14 @@ async function handle (item) {
     }
     if (preview) await confirmDialog(preview)
   } catch (err) {
-    if (err.id && state.list.some(row => row.id === err.id)) {
+    const known = err.id && everything().find(row => row.id === err.id)
+    if (known?.kept) {
+      // Removed earlier with its files kept, so there is nothing to download again.
+      await runMain(known)
+      justAdded = known.id
+      return
+    }
+    if (known) {
       reveal(err.id)
       toggle(err.id, true)
     }
@@ -977,6 +1023,8 @@ window.addEventListener('resize', () => {
   rows.get(openId)?.details?.redraw()
   render()
 })
+
+window.addEventListener('focus', () => { if (filter.id === 'kept') lookAtKept() })
 
 window.undertow.listen(message => {
   if (message.type === 'snapshot') {

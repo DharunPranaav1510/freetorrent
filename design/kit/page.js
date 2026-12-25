@@ -122,7 +122,7 @@ function screen (title, kind, smallest, address) {
 let scene = 'list'
 const app = screen('Undertow with sample torrents', '', 'small', () => `app.html#${scene}${document.documentElement.classList.contains('dark') ? ',dark' : ''}`)
 section('screens', 'Whole screens', 'The real window with sample torrents, so you can press everything. Check new work here in both sizes and both themes.',
-  choices([['list', 'Every status'], ['open', 'Open torrent'], ['empty', 'Empty window'], ['drop', 'Dropping a file'], ['add', 'Add'], ['wrong', 'Wrong link'], ['confirm', 'Confirm'], ['full', 'Not enough space'], ['remove', 'Remove'], ['settings', 'Settings']], id => { scene = id; app.load() }),
+  choices([['list', 'Every status'], ['open', 'Open torrent'], ['empty', 'Empty window'], ['drop', 'Dropping a file'], ['add', 'Add'], ['wrong', 'Wrong link'], ['confirm', 'Confirm'], ['full', 'Not enough space'], ['remove', 'Remove'], ['kept', 'Downloaded'], ['settings', 'Settings']], id => { scene = id; app.load() }),
   app.el)
 
 let part = 'film'

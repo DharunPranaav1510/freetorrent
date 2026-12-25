@@ -55,9 +55,9 @@
 
 .row:hover .mark, .row.is-hover .mark { background: var(--line); }
 .row[data-status="downloading"] .mark { background: var(--peach); color: var(--orange); }
-.row[data-status="sharing"] .mark, .row[data-status="done"] .mark { background: var(--good-tint); color: var(--good); }
+.row[data-status="sharing"] .mark, .row[data-status="done"] .mark, .row[data-status="kept"] .mark { background: var(--good-tint); color: var(--good); }
 .row[data-status="looking"] .mark, .row[data-status="finding"] .mark { background: var(--wait-tint); color: var(--wait); }
-.row[data-status="error"] .mark { background: var(--bad-tint); color: var(--bad); }
+.row[data-status="error"] .mark, .row[data-status="away"] .mark { background: var(--bad-tint); color: var(--bad); }
 .row[data-status="looking"] .mark svg, .row[data-status="finding"] .mark svg { animation: search 1.8s ease-in-out infinite; }
 @keyframes search { 50% { transform: translate(1.5px, -1.5px) rotate(12deg); opacity: 0.7; } }
 
@@ -79,7 +79,7 @@
 .row[data-status="error"] .bar i { background: var(--bad); }
 
 .foot { display: flex; justify-content: space-between; gap: var(--s4); color: var(--soft); font: var(--t-small); }
-.row[data-status="error"] .foot .cut { white-space: normal; color: var(--ink); }
+.row[data-status="error"] .foot .cut, .row[data-status="away"] .foot .cut { white-space: normal; color: var(--ink); }
 .numbers { flex: none; display: flex; gap: var(--s2); white-space: nowrap; }
 .numbers .speed { color: var(--ink); }
 
@@ -102,7 +102,7 @@
 .file + .file { border-top: 1px solid var(--line); }
 .file.all { font-weight: 600; }
 .file.all ~ .file { margin-left: var(--indent); }
-.file label { flex: 1; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: 30px; }
+.file .what { flex: 1; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: 30px; }
 .file .size { flex: none; color: var(--soft); font: var(--t-small); }
 .file.off .cut { color: var(--soft); }
 .file .link { flex: none; width: 38px; text-align: right; }
@@ -119,9 +119,10 @@
 @media (max-width: 700px) {
   .foot { gap: var(--s3); }
   .foot .more { display: none; } /* It is in the open row too. */
-  .search { width: 96px; }
+  .search { width: 96px; min-width: 60px; }
   .search:focus-within { width: 128px; }
-  .tab { padding: 0 var(--s2); }
+  .filters .button, .tab { flex: none; }
+  .tab { padding: 0 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
