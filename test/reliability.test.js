@@ -348,7 +348,8 @@ test('r12. the log never names a torrent', async () => {
 })
 
 test('r13. a full or broken disk gives a clear answer, and trying again carries on', async t => {
-  const torrent = makeTorrent('Full', { 'a.bin': randomBytes(1000 * KB), 'b.bin': randomBytes(KB) })
+  // Slow and big enough that it can't be done before the last of the three.
+  const torrent = makeTorrent('Full', { 'a.bin': randomBytes(5000 * KB), 'b.bin': randomBytes(KB) })
   const sender = await send(torrent, { uploadLimit: 400 * KB })
   const { engine, dir } = await fresh()
   const id = await add(engine, torrent)
@@ -371,6 +372,7 @@ test('r13. a full or broken disk gives a clear answer, and trying again carries 
     assert.ok(row(engine, id).have >= before, 'nothing was lost')
     await engine.resume(id)
   }
+  sender.client.throttleUpload(-1)
   await isFinished(engine, id)
   await assertFiles(path.join(dir, 'Full'), torrent)
 })

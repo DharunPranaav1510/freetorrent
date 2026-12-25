@@ -75,7 +75,8 @@ export async function makeImage ({ bundle, version }, out, ready) {
     await fs.mkdir(inside)
     run('ditto', bundle, path.join(inside, 'Undertow.app'))
     await fs.symlink('/Applications', path.join(inside, 'Applications'))
-    run('hdiutil', 'create', '-volname', 'Undertow', '-srcfolder', inside, '-fs', 'HFS+', '-format', 'UDZO', '-ov', image)
+    // ULMO packs it smallest. macOS has opened that kind since 10.15.
+    run('hdiutil', 'create', '-volname', 'Undertow', '-srcfolder', inside, '-fs', 'HFS+', '-format', 'ULMO', '-ov', image)
     if (ready) {
       run('codesign', '--force', '--timestamp', '--sign', ready.hash, image)
       await apple(image, ready.profile)
