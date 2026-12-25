@@ -38,6 +38,7 @@ With pull requests 9 to 12, on 25 December 2026. `npm test` is from run [5174574
 - Right after such a Mac has started, the icon service is slow for every app. A plain script that asked for Safari's icon waited 10, 13, 30, 53, 65 and 136 seconds on six different machines.
 - The question came after 87, 163 and 180 seconds on three machines, and not within 240 seconds on two others. The third one then answered nothing for ten more minutes after it had moved to Applications.
 - Two later tries got the question after 31 and 144 seconds. The copy in Applications then waited more than ten minutes both times, so that part never passed on this Mac.
+- In run [51793626097](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51793626097) the copy in Applications waited in `_updateIconImageFromOriginal`, called from `window.setProgressBar(-1)` in `src/main.js`. Electron takes the app's icon for the Dock on the first such call, even when there is no progress to show. Undertow no longer makes that call at the start. The question about moving still needs the icon.
 - It isn't the layered icon. A copy without `Assets.car` and `CFBundleIconName` took 321 seconds. Don't look there again.
 - From Applications, about five minutes after the machine started, Undertow opened a film there within seconds.
 
