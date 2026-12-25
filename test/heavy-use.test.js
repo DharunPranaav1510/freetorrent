@@ -57,15 +57,16 @@ async function open (torrents) {
 
 test('h1. the quick keys agree with the original ones, and each connection has its own', async () => {
   const PRIME = 'ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a63a36210000000000090563'
-  const quick = Array.from({ length: 20 }, () => crypto.createDiffieHellman(PRIME, 'hex', 2))
-  const publics = quick.map(keys => keys.generateKeys())
+  const quick = Array.from({ length: 600 }, () => crypto.createDiffieHellman(PRIME, 'hex', 2))
+  // One key in 256 begins with a zero, which is left out. WebTorrent puts it back.
+  const whole = key => Buffer.concat([Buffer.alloc(96 - key.length), key])
+  const publics = quick.map(keys => whole(keys.generateKeys()))
   assert.equal(new Set(publics.map(key => key.toString('hex'))).size, quick.length)
-  for (const key of publics) assert.equal(key.length, 96)
 
   // Any other way of asking, such as with bytes, still gets Node's own.
   const node = crypto.createDiffieHellman(Buffer.from(PRIME, 'hex'), 2)
   assert.ok(node instanceof crypto.DiffieHellman)
-  const nodePublic = node.generateKeys()
+  const nodePublic = whole(node.generateKeys())
   for (const [i, keys] of quick.entries()) {
     const next = (i + 1) % quick.length
     assert.deepEqual(keys.computeSecret(publics[next]), quick[next].computeSecret(publics[i]))
