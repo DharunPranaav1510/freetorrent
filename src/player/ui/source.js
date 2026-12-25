@@ -16,6 +16,21 @@ const ROOM = { video: 90e6, audio: 7e6 }
 const SOUND = 'audio/mp4; codecs="flac"'
 const ENCODED = 'video/mp4; codecs="avc1.640033"'
 
+/** Chromium throws away every picture before its zero, and with it all that are
+ *  built on it. Trimmed films have some there, and so do films that were stamped
+ *  a hair too early. So the element's own clock runs SHIFT seconds ahead, as
+ *  FFmpeg's does, and nobody else notices: everyone gets and sets the film's time. */
+export function shiftClock (video) {
+  const its = name => Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, name)
+  const [clock, length] = [its('currentTime'), its('duration')]
+  Object.defineProperties(video, {
+    currentTime: { get: () => clock.get.call(video) - SHIFT, set: at => clock.set.call(video, at + SHIFT) },
+    duration: { get: () => length.get.call(video) - SHIFT }
+  })
+  const next = video.requestVideoFrameCallback
+  video.requestVideoFrameCallback = fn => next.call(video, (now, frame) => fn(now, { ...frame, mediaTime: frame.mediaTime - SHIFT }))
+}
+
 /** Whether this start of an MP4 stream has reached its first pictures or sound. */
 export function hasMedia (bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -76,7 +91,7 @@ class Feed {
   get ranges () {
     if (this.first === null) return [] // Whatever is there still is about to go.
     const { buffered } = this.#buffer
-    return Array.from({ length: buffered.length }, (_, i) => [buffered.start(i), buffered.end(i)])
+    return Array.from({ length: buffered.length }, (_, i) => [buffered.start(i) - SHIFT, buffered.end(i) - SHIFT])
   }
 
   /** The same, but a stream that is complete holds nothing up after its end. */
@@ -127,7 +142,7 @@ class Feed {
           }
           await this.#append(value, stale)
           if (stale()) return
-          if (this.first === null && this.#buffer.buffered.length) this.first = this.#buffer.buffered.start(0)
+          if (this.first === null && this.#buffer.buffered.length) this.first = this.#buffer.buffered.start(0) - SHIFT
           this.onData()
           while (!stale() && !this.#hasRoom()) await this.#rest()
           if (stale()) return
@@ -243,6 +258,7 @@ export class Source extends EventTarget {
   constructor (video) {
     super()
     this.#video = video
+    shiftClock(video)
     const on = (name, fn) => video.addEventListener(name, () => { if (this.#item) fn() })
     on('canplay', () => this.#arrived())
     on('seeked', () => this.#arrived())
@@ -461,7 +477,7 @@ export class Source extends EventTarget {
     await opened
     URL.revokeObjectURL(url)
     if (turn !== this.#turn) return
-    media.duration = this.#duration || 1e6 // Without a length it won't go past what it holds.
+    media.duration = (this.#duration || 1e6) + SHIFT // Without a length it won't go past what it holds.
     this.#media = media
     for (const kind of this.#lineup(this.#target)) {
       this.#feeds[kind] = new Feed(kind, kind === 'audio' ? SOUND : this.#videoType, media, {
@@ -496,7 +512,7 @@ export class Source extends EventTarget {
     }
     return {
       url: `/media/${this.#item.id}/${kind}?${ask}`,
-      offset: delay - SHIFT - (this.#item.start || 0),
+      offset: delay - (this.#item.start || 0),
       type: kind === 'audio' ? SOUND : this.#videoType,
       fromStart: from <= 0
     }
@@ -597,7 +613,10 @@ export class Source extends EventTarget {
     if (feeds.every(feed => feed.done)) this.#finish()
     if (this.#later || video.ended) return
     const at = video.currentTime
-    if (feeds.some(feed => !feed.done) && this.#lineup(at).length !== feeds.length) return this.#reopen()
+    // One that begins now has to be let in. One that has ended only holds up the
+    // others while there is more of them to come.
+    const now = this.#lineup(at).length
+    if (now > feeds.length || (now < feeds.length && feeds.some(feed => !feed.done))) return this.#reopen()
     const { video: picture } = this.#feeds
     if (picture?.swapped && covers(picture.ranges, at)) {
       // Otherwise the old picture stays until the next whole one comes by.
@@ -605,7 +624,7 @@ export class Source extends EventTarget {
       this.#place(at)
     }
     const ranges = this.#ranges
-    if (covers(ranges, at) || (!video.seeking && (video.paused || video.readyState > 2))) return
+    if (covers(ranges, at) || (!video.seeking && video.readyState > (video.paused ? 1 : 2))) return
     const next = ranges.find(([from]) => from > at)
     if (next) this.#jump(next[0] + 0.001) // A hole in the file.
   }

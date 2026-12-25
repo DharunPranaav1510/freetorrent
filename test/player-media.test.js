@@ -1,0 +1,94 @@
+// Kinds of films and sound that went wrong in the player once, and shouldn't again.
+
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { describe } from '../src/player/describe.js'
+import { probe, run, SHIFT, stopAll, thumbArgs, videoArgs } from '../src/player/ffmpeg.js'
+
+let dir
+const at = name => path.join(dir, name)
+const make = (...args) => run('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...args], { anyway: true })
+const look = async name => describe(await probe(at(name)), at(name))
+const GREEN = [0, 190, 0]
+const plain = (size, rest = '') => ['-f', 'lavfi', '-i', `color=0x00BE00:s=${size}:r=25:d=2${rest}`]
+const UNSAID = 'setparams=color_primaries=unknown:color_trc=unknown:colorspace=unknown'
+
+/** The colour in the middle, as FFmpeg sees it: that goes by what the file says of itself. */
+async function colourOf (file) {
+  const [r, g, b] = await run('ffmpeg', ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'crop=2:2,format=rgb24', '-f', 'rawvideo', '-'])
+  return [r, g, b]
+}
+const alike = (found, wanted, what) => assert.ok(found.every((value, n) => Math.abs(value - wanted[n]) <= 6), `${what} is ${found}, but should be about ${wanted}`)
+
+/** What the window gets of a film: a file with one picture stream. */
+async function passed (name, choice) {
+  const item = await look(name)
+  await fs.writeFile(at('out.mp4'), await run('ffmpeg', videoArgs(at(name), item.videos[0], { chip: false, begin: item.start, ...choice })))
+  const { streams: [stream] } = await probe(at('out.mp4'))
+  return { item, stream, colour: await colourOf(at('out.mp4')) }
+}
+
+before(async () => { dir = await fs.mkdtemp(path.join(os.tmpdir(), 'undertow-media-')) })
+after(async () => {
+  stopAll()
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
+test('small films that don’t say which colours they have keep the older ones, and large films the newer', async () => {
+  for (const [size, matrix, space, primaries] of [['720x576', 'bt601', 'smpte170m', 'bt470bg'], ['640x360', 'bt601', 'smpte170m', 'bt709'], ['1280x720', 'bt709', 'bt709', 'bt709']]) {
+    await make(...plain(size), '-vf', `scale=out_color_matrix=${matrix}:out_range=tv,format=yuv420p,${UNSAID}`, '-c:v', 'libx264', '-preset', 'ultrafast', at('unsaid.mkv'))
+    for (const copy of [true, false]) {
+      const { stream, colour } = await passed('unsaid.mkv', { copy })
+      // Chromium only believes a film that names all three.
+      assert.deepEqual([stream.color_space, stream.color_primaries, stream.color_transfer], [space, primaries, 'bt709'], `${size}, ${copy ? 'copied' : 're-encoded'}`)
+      alike(colour, GREEN, `${size}, ${copy ? 'copied' : 're-encoded'}, green`)
+    }
+  }
+})
+
+test('films made of red, green and blue, or of rare colour kinds, keep their colours', async () => {
+  await make(...plain('1280x720'), '-vf', 'format=rgb24', '-c:v', 'qtrle', at('screen.mov'))
+  await make(...plain('320x240'), '-vf', 'format=gbrp', '-c:v', 'ffv1', at('small.mkv'))
+  await make(...plain('640x480'), '-vf', 'format=gbrp,zscale=min=gbr:m=ycgco:r=tv,format=yuv444p', '-c:v', 'ffv1', '-colorspace', 'ycgco', at('rare.mkv'))
+  for (const name of ['screen.mov', 'small.mkv', 'rare.mkv']) alike((await passed(name, { copy: false })).colour, GREEN, name)
+})
+
+test('a full-range film isn’t washed out', async () => {
+  await make(...plain('1280x720'), '-vf', 'scale=out_color_matrix=bt709:out_range=pc,format=yuvj420p', '-c:v', 'libx264', '-preset', 'ultrafast', at('full.mkv'))
+  for (const copy of [true, false]) alike((await passed('full.mkv', { copy })).colour, GREEN, copy ? 'copied' : 're-encoded')
+})
+
+test('small pictures have the colours of the film', async () => {
+  for (const [size, matrix] of [['720x576', 'bt601'], ['1280x720', 'bt709']]) {
+    await make(...plain(size), '-vf', `scale=out_color_matrix=${matrix}:out_range=tv,format=yuv420p,${UNSAID}`, '-c:v', 'libx264', '-preset', 'ultrafast', at('unsaid.mkv'))
+    const item = await look('unsaid.mkv')
+    await fs.writeFile(at('small.jpg'), await run('ffmpeg', thumbArgs(at('unsaid.mkv'), item.videos[0], { at: 1 })))
+    // Everything that shows a JPEG takes it for this kind, whatever it says.
+    const [r, g, b] = await run('ffmpeg', ['-v', 'error', '-i', at('small.jpg'), '-vf', 'setparams=colorspace=smpte170m:range=pc,crop=2:2,format=rgb24', '-f', 'rawvideo', '-'])
+    alike([r, g, b], GREEN, size)
+  }
+})
+
+test('a film cut without re-encoding keeps the pictures its beginning is built on', async () => {
+  // Whole pictures are 4 seconds apart, so the cut at 1.5 needs the one at 0, which an edit list hides.
+  await make('-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=25:d=8', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '100', at('whole.mp4'))
+  await make('-ss', '1.5', '-i', at('whole.mp4'), '-c', 'copy', at('cut.mp4'))
+  const item = await look('cut.mp4')
+  const bytes = await run('ffmpeg', videoArgs(at('cut.mp4'), item.videos[0], { begin: item.start }))
+  await fs.writeFile(at('out.mp4'), bytes)
+  const first = String(await run('ffprobe', ['-v', 'error', '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', at('out.mp4')])).split('\n')[0]
+  assert.match(first, /,K/)
+  assert.ok(parseFloat(first) - SHIFT - item.start < -1.4, 'the window needs the whole picture from before the start')
+})
+
+test('sound that nobody can read is still listed next to a picture, so the window can say so', () => {
+  const film = { codec_type: 'video', codec_name: 'h264', width: 640, height: 360, index: 0 }
+  const unread = { codec_type: 'audio', codec_name: 'ac4', channels: 0, index: 1 }
+  const read = { codec_type: 'audio', codec_name: 'aac', channels: 2, index: 2 }
+  assert.deepEqual(describe({ streams: [film, unread] }, 'a.ts').audios.map(({ codec }) => codec), ['ac4'])
+  assert.deepEqual(describe({ streams: [film, unread, read] }, 'a.ts').audios.map(({ codec }) => codec), ['aac'])
+  assert.equal(describe({ streams: [unread] }, 'a.ts'), null)
+})

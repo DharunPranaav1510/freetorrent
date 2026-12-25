@@ -122,6 +122,27 @@ function outSize ({ width, height, rotation }) {
   return [width, height].map(side => Math.max(2, Math.round(side * less / 2) * 2))
 }
 
+const ORDINARY = /^(bt709|bt470bg|smpte170m|smpte240m|fcc|bt2020nc)$/ // All that FFmpeg's own scaler can read.
+
+/** Steps that say which colours the picture has, and turn those that Chromium
+ *  or FFmpeg's scaler can't work with into HD's. */
+function colourSteps (colours) {
+  if (!colours) return []
+  const { matrix, primaries, transfer } = colours
+  const say = space => `setparams=color_primaries=${primaries}:color_trc=${transfer}:colorspace=${space}`
+  if (ORDINARY.test(matrix)) return [say(matrix)]
+  if (matrix === 'gbr') return ['scale=out_color_matrix=bt709:out_range=tv', 'format=yuv444p', say('bt709')]
+  if (matrix === 'ycgco' || matrix === 'bt2020c') return [say(matrix), 'zscale=m=bt709:r=tv', say('bt709')]
+  return [say('bt709')] // Nothing here can read these. Odd colours are better than no picture.
+}
+
+/** The steps from HDR to ordinary colours. Not every HDR film says which
+ *  colours it has, and zscale won't guess. */
+const toOrdinary = ({ hlg }) => `setparams=color_primaries=bt2020:color_trc=${hlg ? 'arib-std-b67' : 'smpte2084'}:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv`
+
+/** For a picture that is passed on as it is: writes its colours next to it. */
+const colourTags = ({ colours }) => colours ? ['-color_primaries', colours.primaries, '-color_trc', colours.transfer, '-colorspace', colours.matrix, '-color_range', colours.range] : []
+
 /**
  * FFmpeg's instructions for the picture. `video` is the item's description of
  * the track. `burn` paints a picture subtitle track into it, `burnDelay`
@@ -133,16 +154,16 @@ function outSize ({ width, height, rotation }) {
 export function videoArgs (file, video, { at = 0, copy = true, deinterlace = false, burn = null, burnDelay = 0, hdr = false, chip = MAC, key = null, begin = 0 } = {}) {
   const source = key === null ? from(file, at) : ['-noaccurate_seek', ...from(file, key)]
   if (copy && !deinterlace && burn === null) {
-    return [...QUIET, '-fflags', '+genpts', ...source, '-map', `0:${video.index}`, '-c:v', 'copy', ...(video.hevc ? ['-tag:v', 'hvc1'] : []), ...PACKED]
+    return [...QUIET, '-fflags', '+genpts', ...source, '-map', `0:${video.index}`, '-c:v', 'copy', ...colourTags(video), ...(video.hevc ? ['-tag:v', 'hvc1'] : []), ...PACKED]
   }
   const deep = Boolean(video.hdr && hdr && chip)
   const [width, height] = outSize(video)
   const [wide, tall] = video.rotation % 180 ? [video.height, video.width] : [video.width, video.height]
   const steps = key === null ? [] : [`trim=start=${(at + begin).toFixed(6)}`]
   if (deinterlace) steps.push('bwdif=mode=send_field:deint=all')
+  if (!video.hdr) steps.push(...colourSteps(video.colours))
   if (width !== wide || height !== tall) steps.push(`scale=${width}:${height}`)
-  // Not every HDR film says which colours it has, and zscale won't guess.
-  if (video.hdr && !deep) steps.push(`setparams=color_primaries=bt2020:color_trc=${video.hlg ? 'arib-std-b67' : 'smpte2084'}:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv`)
+  if (video.hdr && !deep) steps.push(toOrdinary(video))
   const last = `format=${deep ? 'p010le' : 'yuv420p'}`
   const paint = burn === null
     ? ['-map', `0:${video.index}`, '-vf', [...steps, last].join(',')]
@@ -303,7 +324,10 @@ export const cover = (file, index, signal) => run('ffmpeg', [...QUIET, ...from(f
 /** One small picture from around `at`: the nearest one before it that is quick to read. */
 export function thumbArgs (file, video, { at = 0, width = 200 } = {}) {
   const shape = Math.max(2, Math.round(width / video.aspect / 2) * 2)
-  return [...QUIET, '-skip_frame', 'nokey', '-noaccurate_seek', ...from(file, at), '-map', `0:${video.index}`, '-frames:v', '1', '-vf', `scale=${width}:${shape}:flags=bilinear:out_range=full,setsar=1,format=yuv420p`, '-fps_mode', 'passthrough', '-strict', '-2', '-q:v', '5', '-c:v', 'mjpeg', '-f', 'image2pipe', 'pipe:1']
+  // A JPEG always has the older colours, over the full range.
+  const colours = video.hdr ? [toOrdinary(video)] : colourSteps(video.colours)
+  const steps = [`scale=${width}:${shape}:flags=bilinear`, ...colours, 'scale=out_color_matrix=bt601:out_range=full', 'setsar=1', 'format=yuv420p']
+  return [...QUIET, '-skip_frame', 'nokey', '-noaccurate_seek', ...from(file, at), '-map', `0:${video.index}`, '-frames:v', '1', '-vf', steps.join(','), '-fps_mode', 'passthrough', '-strict', '-2', '-q:v', '5', '-c:v', 'mjpeg', '-f', 'image2pipe', 'pipe:1']
 }
 
 // ---------------------------------------------------------------------------
