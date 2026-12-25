@@ -6,10 +6,12 @@
 //   run     one period of a torrent being live inside WebTorrent. Pausing ends
 //           the run and keeps the record.
 
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import WebTorrent from 'webtorrent'
 import parseTorrent from 'parse-torrent'
 import FSChunkStore from 'fs-chunk-store'
@@ -29,6 +31,7 @@ const BUSY_FILES = 16 // Read or written at the same moment. This also limits me
 const STEP = 1 << 20 // Written at once, so that stopping doesn't wait long for a slow disk.
 const LAST_WRITES = 2000 // Milliseconds to write what has arrived, when stopping.
 const NAME_BYTES = 240
+const FAT_LIMIT = 2 ** 32 // A FAT disk can’t hold a file of this size.
 
 export const TEXT = {
   full: 'Your disk is full. Free up some space, then try again.',
@@ -47,6 +50,7 @@ export const TEXT = {
   notReady: 'That file isn’t ready yet.',
   disk: 'The disk isn’t answering. Check that it’s connected and working, then try again.',
   long: 'The file names in this torrent are too long for that folder. Remove it, then add it again in a folder with a shorter path, such as Downloads.',
+  big: 'That disk can’t hold files of 4 GB or more. Remove the torrent, then add it again in a folder on another disk.',
   other: 'Something went wrong with this download. Try again.'
 }
 
@@ -69,6 +73,7 @@ export function plainCode (err) {
     case 'ENOENT': case 'ENXIO': case 'ENODEV': return 'folder'
     case 'EIO': return 'disk'
     case 'ENAMETOOLONG': return 'long'
+    case 'EFBIG': return 'big'
     default: return 'other'
   }
 }
@@ -136,9 +141,10 @@ function usableDir (dir) {
 const sameName = name => name.normalize('NFC').toLowerCase()
 
 /** Makes one file or folder name safe. That includes hidden characters that turn
- *  text around and can make "photo.exe" look like a picture. Returns '' if nothing usable is left. */
-export function cleanName (raw) {
-  const name = String(raw).toWellFormed().replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim()
+ *  text around and can make "photo.exe" look like a picture. `refused` are more
+ *  characters to leave out. Returns '' if nothing usable is left. */
+export function cleanName (raw, refused = new Set()) {
+  const name = [...String(raw).toWellFormed()].filter(letter => !refused.has(letter)).join('').replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim()
   if (name === '.' || name === '..') return ''
   return shorten(name)
 }
@@ -172,9 +178,9 @@ const asText = value => ArrayBuffer.isView(value) ? new TextDecoder().decode(val
  * Works out the safe name and place of every file in a parsed torrent.
  * Paths are relative to the torrent's own folder, whose name is not included.
  */
-export function layout (parsed) {
+export function layout (parsed, refused) {
   const info = parsed.info
-  const name = cleanName(asText(info['name.utf-8'] || info.name)) || parsed.infoHash
+  const name = cleanName(asText(info['name.utf-8'] || info.name), refused) || parsed.infoHash
   const folder = Array.isArray(info.files)
   const files = new Set()
   const dirs = new Set()
@@ -192,7 +198,7 @@ export function layout (parsed) {
   let offset = 0
   const list = (folder ? info.files : [info]).map((file, i) => {
     const rawParts = folder ? [].concat(file['path.utf-8'] || file.path || []).map(asText) : [name]
-    const parts = rawParts.map(cleanName).filter(Boolean)
+    const parts = rawParts.map(part => cleanName(part, refused)).filter(Boolean)
     const pad = folder && (asText(file.attr).includes('p') || (rawParts[0] === '.pad' && /^\d+$/.test(rawParts.at(-1))) || /^_____padding_file/.test(rawParts.at(-1) || ''))
     const entry = { path: '', length: file.length, offset, pad, own: false }
     offset += file.length
@@ -335,6 +341,28 @@ async function requireDir (dir) {
     throw err
   })
   if (!stat?.isDirectory()) throw new PlainError('folder')
+}
+
+/** Which characters of these names the disk doesn't know, such as an emoji that
+ *  is newer than the Mac. Only ones that aren't in ordinary words are tried. */
+async function refusedLetters (dir, names) {
+  const odd = new Set(names.join('').match(/[^\p{ASCII}\p{L}\p{M}\p{N}\p{P}]/gu))
+  const refused = new Set()
+  if (!odd.size) return refused
+  const trial = await fs.mkdtemp(path.join(dir, '.undertow-')).catch(() => null)
+  if (!trial) return refused // Whatever is wrong here will come up again.
+  for (const letter of odd) {
+    await fs.mkdir(path.join(trial, `x${letter}`)).catch(err => { if (err.code === 'EILSEQ') refused.add(letter) })
+  }
+  await fs.rm(trial, { recursive: true, force: true }).catch(() => {})
+  return refused
+}
+
+/** Whether a folder is on a FAT disk, as many USB sticks are. */
+async function onFat (dir) {
+  if (process.platform !== 'darwin') return false
+  const { stdout } = await promisify(execFile)('/sbin/mount', ['-t', 'msdos']).catch(() => ({ stdout: '' }))
+  return [...stdout.matchAll(/ on (.+) \(msdos/g)].some(([, disk]) => dir === disk || dir.startsWith(`${disk}/`))
 }
 
 async function move (from, to) {
@@ -932,7 +960,7 @@ export class Engine extends EventEmitter {
         await writeWhole(this._torrentFile(key), preview.bytes)
         adoptPlan(rec, preview.meta)
         rec.selected = chosen
-        await this._place(rec)
+        await this._place(rec, preview.meta)
       }
       this._refuseDuplicate(key)
     } catch (err) {
@@ -958,9 +986,15 @@ export class Engine extends EventEmitter {
 
   /** Picks the torrent's folder: its own name, or "name 2", "name 3" if taken.
    *  One torrent at a time, so two can't pick the same name. */
-  _place (rec) {
+  _place (rec, { parsed }) {
     const job = this.placing.then(async () => {
       if (rec.placed) return
+      const refused = await refusedLetters(rec.dir, [rec.name, ...rec.files.map(file => file.path)])
+      if (refused.size) {
+        const plan = layout(parsed, refused)
+        rec.name = plan.name
+        rec.files.forEach((file, i) => { file.path = plan.files[i].path })
+      }
       const taken = async name => {
         if (this._reserved(rec.dir, name, rec)) return true
         const stat = await statOrNull(path.join(rec.dir, name))
@@ -1268,7 +1302,8 @@ export class Engine extends EventEmitter {
       await requireDir(rec.dir)
       if (rec.finished) await this._requireFinishedFiles(rec)
       else await fs.access(rec.dir, fs.constants.W_OK)
-      await this._place(rec)
+      if (rec.files.some((f, i) => rec.selected[i] && f.length >= FAT_LIMIT) && await onFat(rec.dir)) throw new PlainError('big')
+      await this._place(rec, meta)
 
       await this._recount(rec)
       let bits = await this._trustedBits(rec)

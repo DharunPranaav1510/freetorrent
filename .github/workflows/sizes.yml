@@ -1,11 +1,12 @@
-# Downloads of every size, on one of GitHub's Macs. mac.yml tests the app itself.
+# Downloads of every size, and onto every kind of disk, on one of GitHub's Macs.
+# mac.yml tests the app itself.
 name: Sizes
 
 on:
   workflow_dispatch:
   push:
     branches: [claude/project-thread-5xp4vk]
-    paths: [test/mac/probe.js, .github/workflows/sizes.yml]
+    paths: [src/engine.js, src/repairs.js, src/web-seed.js, test/**, .github/workflows/sizes.yml]
 
 permissions:
   contents: read
@@ -15,11 +16,14 @@ concurrency: # One Mac at a time, because only a few run at once.
   cancel-in-progress: true
 
 jobs:
-  probe:
+  sizes:
     runs-on: macos-15-intel
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - run: node test/mac/probe.js
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: node --test --test-timeout=180000 test/downloads.test.js test/engine.test.js test/reliability.test.js
+      - if: always()
+        run: node --test --test-timeout=300000 test/mac/disks.js

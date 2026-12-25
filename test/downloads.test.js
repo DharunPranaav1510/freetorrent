@@ -357,6 +357,27 @@ test('d12. a web server that fails is left alone for a while, and a missing file
   await Promise.all([assertFiles(engine, torrent), assertFiles(engine, gone)])
 })
 
+// --- Names ---------------------------------------------------------------------------------
+
+test('d16. characters this disk doesn’t know are left out of the names', async () => {
+  const torrent = makeTorrent('New \u{1faea} emoji', [{ path: 'x\u{1faea}/a.bin', length: 50_000 }, { path: 'x/a.bin', length: 50_000 }, { path: 'x/old 😀.bin', length: 50_000 }])
+  const { engine, dir } = await fresh()
+  const { mkdir, open } = fs
+  // A Mac answers like this to an emoji that came out after it.
+  const refuse = work => (file, ...rest) => String(file).includes('\u{1faea}') ? Promise.reject(Object.assign(new Error('EILSEQ: illegal byte sequence'), { code: 'EILSEQ' })) : work.call(fs, file, ...rest)
+  Object.assign(fs, { mkdir: refuse(mkdir), open: refuse(open) })
+  try {
+    const id = await add(engine, torrent)
+    meet(engine, id, await person(torrent))
+    await isFinished(engine, id)
+    await assertFiles(engine, torrent)
+    assert.deepEqual((await fs.readdir(path.join(dir, 'New  emoji/x'))).sort(), ['a 2.bin', 'a.bin', 'old 😀.bin'])
+    assert.deepEqual(await fs.readdir(dir), ['New  emoji'], 'nothing else is left behind')
+  } finally {
+    Object.assign(fs, { mkdir, open })
+  }
+})
+
 // --- Links and torrent files ------------------------------------------------------------
 
 test('d13. links that were changed a little on their way still work', async () => {
