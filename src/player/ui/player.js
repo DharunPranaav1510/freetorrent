@@ -112,6 +112,7 @@ function take (message) {
     case 'enqueue': return deck.add(message.items)
     case 'command': return deck.act(message.name, message.value)
     case 'subs': return deck.addSubFiles(message.id, message.subFiles)
+    case 'length': return deck.setLength(message.id, message.duration)
     case 'problem': return alertBox('Couldn’t open everything', message.message)
     case 'window':
       deck.fullscreen = message.fullscreen
