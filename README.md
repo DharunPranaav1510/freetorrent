@@ -142,6 +142,8 @@ Every line is one moment of one download. The first column says which: `start`, 
 
 `npm test` runs the tests. Run `node scripts/get-ffmpeg.js` once before that, or the tests of the player fail. They take a minute or two. The tests send real torrents from one part of your computer to another, and use nothing on the internet.
 
+`npx electron test/media/play.js` plays a film or song of every common kind in the player, and checks the picture, the sound and jumping. It takes a few minutes, and makes the films itself the first time.
+
 ## See the UI kit
 
 ```
