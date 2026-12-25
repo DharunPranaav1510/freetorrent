@@ -1,0 +1,40 @@
+# Plays every common kind of film and song in Undertow's player on one of
+# GitHub's Macs, which have the video chip and HEVC that Linux lacks.
+name: Media
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-9yiv8y]
+    paths: [src/player/**, test/media/**, .github/workflows/media.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: media-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # Only a few Macs run at once for everyone.
+      matrix:
+        mac: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node scripts/get-ffmpeg.js
+      - run: node test/media/make.js "$RUNNER_TEMP/films"
+      - run: npx electron test/media/play.js "$RUNNER_TEMP/films"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: media-${{ matrix.mac }}
+          path: pictures/media
+          retention-days: 7
