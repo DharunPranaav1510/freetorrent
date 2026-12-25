@@ -14,6 +14,7 @@ let openId = null
 let filter = FILTERS[0]
 let search = ''
 const rows = new Map()
+const parked = new Map() // Rows that a filter or the search hides. Making them again is slow.
 const history = new Map() // The last minute of speeds, for each torrent.
 const MINUTE = 60
 
@@ -253,7 +254,7 @@ function makeRow (id) {
       cloud.setAttribute('aria-label', `${upload.label}: ${row.name}`)
       cloud.classList.toggle('good', part === undefined && row.cloud)
     }
-    const level = barLevel(row)
+    const level = Math.floor(barLevel(row) * 1000) / 1000 // Less than that is less than a pixel.
     // Sliding only makes sense while the bar is measuring the same thing.
     if (before?.status !== row.status) {
       fill.style.transition = 'none'
@@ -261,7 +262,7 @@ function makeRow (id) {
     }
     if (shownLevel !== level) {
       shownLevel = level
-      fill.style.width = `${level * 100}%`
+      fill.style.setProperty('--level', level)
       bar.setAttribute('aria-valuenow', Math.floor(level * 100))
     }
     setText(words, part === undefined ? status(row, home) : `Copying to OneDrive, ${percent(part, 1)}`)
@@ -425,24 +426,31 @@ function makeDetails (id, kept) {
 const down = speedLabel('down')
 const up = speedLabel('up')
 
-/** Remembers the speeds once a second, and says so when a download finishes. */
+/** Remembers the speeds of every second, and says so when a download finishes. */
 function takeNote (before, now) {
-  const time = Date.now()
+  const time = performance.now() // Unlike Date.now(), it never jumps.
+  const old = new Map(before?.list.map(row => [row.id, row]))
   for (const row of now.list) {
-    const past = history.get(row.id) || { at: 0, down: [], up: [] }
-    if (time - past.at >= 900) {
-      past.at = time
+    const was = old.get(row.id)
+    const past = history.get(row.id) || { at: time - 1000, down: [], up: [] }
+    const seconds = Math.floor((time - past.at + 100) / 1000)
+    if (seconds > 0) {
       for (const way of ['down', 'up']) {
+        // No news means that nothing changed, so until now it was as it was.
+        for (let i = 1; i < Math.min(seconds, MINUTE); i++) past[way].push(was?.[way] ?? 0)
         past[way].push(row[way])
-        if (past[way].length > MINUTE) past[way].shift()
+        past[way].splice(0, past[way].length - MINUTE)
       }
+      past.at += seconds * 1000
       history.set(row.id, past)
     }
-    if (row.finished && before?.list.some(old => old.id === row.id && !old.finished)) {
+    if (row.finished && was && !was.finished) {
       toast('tick', `Finished: ${row.name}`, { label: 'Show', run: () => act('show', row.id) })
     }
   }
-  for (const id of history.keys()) if (!now.list.some(row => row.id === id)) history.delete(id)
+  if (history.size === now.list.length) return
+  const here = new Set(now.list.map(row => row.id))
+  for (const id of history.keys()) if (!here.has(id)) history.delete(id)
 }
 
 const filters = tabs(FILTERS.map(({ id, label }) => [id, label, h('span', { class: 'count' })]), id => choose(FILTERS.find(filter => filter.id === id)), { 'aria-label': 'Show' })
@@ -530,6 +538,7 @@ function render () {
     rows.delete(id)
     if (alive.get(id) === Boolean(view.row.kept)) { // Only hidden by what is chosen above.
       view.el.remove()
+      if (id !== openId) parked.set(id, view)
       continue
     }
     if (openId === id) openId = null
@@ -537,16 +546,23 @@ function render () {
     view.el.classList.add('leaving')
     unfold(view.el, true).then(() => view.el.remove())
   }
+  for (const [id, view] of parked) if (alive.get(id) !== Boolean(view.row.kept)) parked.delete(id)
   let next = list.firstElementChild
+  let arrived = 0
   for (const row of shown) {
     while (next?.classList.contains('leaving')) next = next.nextElementSibling
     let view = rows.get(row.id)
     const fresh = !view
-    if (fresh) rows.set(row.id, view = makeRow(row.id))
+    if (fresh) {
+      view = parked.get(row.id) ?? makeRow(row.id)
+      parked.delete(row.id)
+      rows.set(row.id, view)
+    }
     if (next === view.el) next = next.nextElementSibling
     else list.insertBefore(view.el, next)
     view.update(row)
-    if (fresh && started) play(view.el, { opacity: [0, 1], transform: ['translateY(-6px)', 'none'] }, { duration: 220 })
+    // Further down nobody can see it, and hundreds at once would be slow.
+    if (fresh && started && ++arrived <= 20) play(view.el, { opacity: [0, 1], transform: ['translateY(-6px)', 'none'] }, { duration: 220 })
   }
   started = true
 }
@@ -1059,17 +1075,41 @@ window.addEventListener('resize', () => {
 
 window.addEventListener('focus', () => { if (filter.id === 'kept') lookAtKept() })
 
+/** Brings the window up to date with the last snapshot. */
+function show () {
+  render()
+  // A restarted engine doesn't know which torrent is open.
+  if (openId && state.open?.id !== openId) ask('open', openId).catch(() => {})
+  if (justAdded && rows.has(justAdded)) justAdded = null
+  else if (justAdded && state.list.some(row => row.id === justAdded)) reveal(justAdded)
+  settingsChanged()
+}
+
+// Behind other windows, or closed while downloads go on, there is nothing to draw.
+document.addEventListener('visibilitychange', () => {
+  ask('seen', !document.hidden).catch(() => {})
+  if (!document.hidden && state) show()
+})
+
+// The light on the bars runs while someone may be looking. It would keep the
+// graphics chip busy for as long as a download takes.
+const REST_AFTER = 20_000
+let resting = null
+function stir () {
+  clearTimeout(resting)
+  document.body.classList.toggle('resting', !document.hasFocus())
+  resting = setTimeout(() => document.body.classList.add('resting'), REST_AFTER)
+}
+for (const name of ['focus', 'blur']) window.addEventListener(name, stir)
+for (const name of ['pointermove', 'keydown', 'wheel']) window.addEventListener(name, stir, { passive: true })
+stir()
+
 window.undertow.listen(message => {
   if (message.type === 'snapshot') {
     const first = !state
     takeNote(state, message.data)
     state = message.data
-    render()
-    // A restarted engine doesn't know which torrent is open.
-    if (openId && state.open?.id !== openId) ask('open', openId).catch(() => {})
-    if (justAdded && rows.has(justAdded)) justAdded = null
-    else if (justAdded && state.list.some(row => row.id === justAdded)) reveal(justAdded)
-    settingsChanged()
+    if (first || !document.hidden) show()
     if (first && state.settings.log === null) add({ command: 'consent' }) // After anything already waiting.
     if (first) workThrough()
   } else if (message.type === 'upload') {

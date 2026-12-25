@@ -96,7 +96,7 @@ const row = (state, glyph, name, width, words, amount, speeds = '') => `h('li', 
   h('div', {},
     h('div', { class: 'head' }, h('button', { type: 'button', class: 'name' }, icon('arrow', 12), h('span', { class: 'cut' }, '${name}')),
       h('div', { class: 'tools' }, ${['pause', 'folder', 'remove'].map(name => `h('button', { type: 'button', class: 'tool', 'aria-label': '${name}' }, icon('${state === 'paused' && name === 'pause' ? 'play' : name}'))`).join(', ')})),
-    h('div', { class: 'bar' }, h('i', { style: 'width: ${width}%' })),
+    h('div', { class: 'bar' }, h('i', { style: '--level: ${width / 100}' })),
     h('div', { class: 'foot' }, h('span', { class: 'cut' }, '${words}'), h('span', { class: 'numbers' }, h('span', {}, '${amount}')${speeds}))))`
 const speed = (way, amount) => `, h('span', { class: 'speed ${way}' }, icon('${way}', 12), '${amount}')`
 const TORRENTS = {

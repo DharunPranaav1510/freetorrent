@@ -132,7 +132,7 @@ Movement answers something you did, or shows that something changed. It is short
 | Opening a torrent | The arrow turns and the contents unfold in 220 ms. Closing folds them away |
 | New torrent, removed torrent | Slides in, folds away |
 | Status changes | The round mark changes colour and its icon pops |
-| Progress bar | Slides as data arrives, with a soft light running along it while downloading |
+| Progress bar | Slides as data arrives, with a soft light running along it while downloading. The light rests after 20 seconds without input, or when another app is in front |
 | Looking for peers | The magnifying glass drifts |
 | Dialogs, menus, small messages | Rise into place |
 | Wrong link | The field shakes once |
@@ -156,6 +156,7 @@ The two curves are `--spring` and `--glide` in `theme.css`; `play()` in `kit.js`
 - Words have a contrast of at least 4.5 to 1. The one exception is white on the orange button, explained above.
 - Colour is never the only sign: each status has its own icon and its own words.
 - The page only changes what is different from the last update, so a long list stays light to draw. Keep it that way when adding to a row.
+- Move things with `transform` and `opacity`, not with `width`, `left` or `height`. The graphics chip can do those two by itself, so ten moving bars cost next to nothing. A bar gets `--level`, from 0 to 1.
 
 ## Words
 
