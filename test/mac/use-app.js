@@ -217,7 +217,7 @@ async function useIt () {
   await tool('Test film', 'Remove')
   await press('Keep files')
   await until(async () => !(await rows()).length, 'it to leave the list')
-  await press('Downloaded', '.tabs')
+  await until(() => press('Downloaded1', '.tabs'), 'Downloaded to count it')
   await until(async () => (await rows())[0]?.status === 'kept', 'it to be under Downloaded')
   run('open', '-a', APP, sender.torrent) // Adding it again puts it back.
   await until(() => inList('return [...document.querySelectorAll(".tab")].find(el => el.textContent.startsWith("All")).textContent === "All1"'), 'it to be back in the list')
