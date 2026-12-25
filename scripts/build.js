@@ -1,6 +1,7 @@
 // Makes Undertow. Everything happens on this computer.
-//   npm run build     dist/Undertow-darwin-arm64/Undertow.app
-//   npm run release   the same, and dist/Undertow-<version>.dmg to give to others
+//   npm run build     Undertow for this Mac, in the dist folder
+//   npm run release   Undertow for every Mac, Intel and Apple Silicon, and
+//                     dist/Undertow-<version>.dmg to give to others
 // Without an Apple Developer account the app is signed for this Mac. To have it
 // signed and checked by Apple, follow docs/RELEASE.md.
 
@@ -16,7 +17,7 @@ async function build () {
   const mac = process.platform === 'darwin'
   const image = process.argv.includes('--dmg')
   const settings = appleSettings(process.env)
-  checkComputer(root, settings)
+  checkComputer(root, settings, image)
   if (image && !mac) throw new Stop('A disk image can only be made on a Mac. Use: npm run build')
   const ready = settings && {
     profile: settings.profile,
@@ -25,7 +26,7 @@ async function build () {
 
   // Loaded only now, because these need the right Node.js and npm install.
   const { pack } = await import('./pack.js')
-  const app = await pack(root)
+  const app = await pack(root, { arch: image ? 'universal' : mac ? process.arch : 'arm64' })
   if (mac) {
     const { signHere, signForEveryone, makeImage } = await import('./sign.js')
     if (ready) await signForEveryone(app, ready, root)

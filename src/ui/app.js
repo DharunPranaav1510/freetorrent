@@ -816,7 +816,7 @@ function settingsDialog () {
     ask('mediaApps').then(list => { mediaRow.hidden = !list }, () => { mediaRow.hidden = false })
 
     const homeNote = h('small')
-    const setHome = button('Use this Wi-Fi', {
+    const setHome = button('Use this network', {
       onclick: async () => {
         try {
           await ask('setHome')
@@ -826,7 +826,7 @@ function settingsDialog () {
         }
       }
     })
-    const homeRow = h('div', { class: 'setting' }, h('div', {}, 'Home Wi-Fi', homeNote), setHome)
+    const homeRow = h('div', { class: 'setting' }, h('div', {}, 'Home network', homeNote), setHome)
     const logNote = h('small')
     const logButtons = h('div', { class: 'buttons' },
       button('Show', { 'aria-label': 'Show the log', onclick: () => logAction('showLog') }),
@@ -868,7 +868,7 @@ function settingsDialog () {
           line('Upload limit', number('upLimit', 10_000_000), { note: '0 means no limit', unit: 'KB/s' }),
           line('Downloads at once', number('maxActive', 20, 1), { unit: '' })),
         h('div', { class: 'group' },
-          line('Only send to others at home', toggle('careful'), { note: 'On home Wi-Fi and plugged in, while Undertow is open' }),
+          line('Only send to others at home', toggle('careful'), { note: 'On your home network and plugged in, while Undertow is open' }),
           homeRow,
           line('Sharing', sharing),
           line('Ask the router to open ports', toggle('router'), { note: 'Takes effect after reopening Undertow' })),

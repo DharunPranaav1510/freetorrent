@@ -1,0 +1,72 @@
+# Makes Undertow on one of GitHub's Macs, then installs and uses that same file
+# on Macs of both kinds. docs/RELEASE.md says more.
+name: Mac
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [src/**, scripts/**, stubs/**, assets/**, build/**, test/**, package.json, package-lock.json, .github/workflows/mac.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  make:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 } # The build number counts every saved change.
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Undertow
+          path: dist/Undertow-*.dmg*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node scripts/get-ffmpeg.js
+      - run: npm test
+
+  use:
+    needs: make
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with: { name: Undertow, path: dist }
+      - run: node test/mac/use-app.js
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.mac }}
+          path: pictures
+          retention-days: 7

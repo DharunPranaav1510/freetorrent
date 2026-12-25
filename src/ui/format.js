@@ -58,16 +58,16 @@ export function ratio (row) {
 
 /** Why a finished torrent isn't being shared yet. */
 const HELD = {
-  setup: 'Set your home Wi-Fi in Settings to share it',
-  network: 'Shares when you’re on home Wi-Fi',
+  setup: 'Set your home network in Settings to share it',
+  network: 'Shares when you’re on your home network',
   power: 'Shares when your Mac is plugged in',
-  both: 'Shares when you’re on home Wi-Fi and plugged in'
+  both: 'Shares when you’re on your home network and plugged in'
 }
 
 /** The same for a download that is still going. */
 export function sending (held) {
   if (!held) return ''
-  return `Not sending to others ${held === 'setup' ? 'until you set your home Wi-Fi in Settings' : 'until you’re on home Wi-Fi and plugged in'}.`
+  return `Not sending to others ${held === 'setup' ? 'until you set your home network in Settings' : 'until you’re on your home network and plugged in'}.`
 }
 
 /** Who a download comes from. Follows the status when the window is wide enough. */

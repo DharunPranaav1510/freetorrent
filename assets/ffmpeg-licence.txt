@@ -4,14 +4,15 @@ Undertow comes with two programs from the FFmpeg project, "ffmpeg" and
 "ffprobe". They read films and music so that Undertow can play them. Undertow
 runs them as separate programs and hasn't changed them.
 
-Version      FFmpeg 9.1 for Apple Silicon Macs, a build with GPL parts
+Version      FFmpeg 9.1 for Apple Silicon and Intel Macs, builds with GPL parts
              (--enable-gpl --enable-version3)
 Copyright    (c) 2000-2026 the FFmpeg developers
 Licence      GNU General Public License, version 3 or later. The full text is
              below. There is no warranty, to the extent permitted by law.
 Built by     Martin Riedl, https://ffmpeg.martin-riedl.de
-Build        https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/
-Settings     https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/versions.txt
+Builds       https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/
+             https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/
+Settings     versions.txt in each of those two folders
 Build steps  https://git.martin-riedl.de/ffmpeg/build-script
 
 Source code

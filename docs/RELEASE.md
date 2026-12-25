@@ -6,7 +6,7 @@ One command makes a disk image, on your own Mac:
 npm run release
 ```
 
-You get two files in the `dist` folder:
+It works on every Mac with macOS 13 or newer, Intel and Apple Silicon, whichever of the two you make it on. That needs about 6 GB of free space for a moment. You get two files in the `dist` folder:
 
 - `Undertow-1.0.0.dmg`, which people open, and then drag Undertow to Applications.
 - `Undertow-1.0.0.dmg.sha256`, a checksum. With both files in one folder, `shasum -a 256 -c Undertow-1.0.0.dmg.sha256` says whether the download arrived undamaged.
@@ -17,7 +17,13 @@ Without an Apple Developer account this works, but macOS blocks the app the firs
 
 1. Change `version` in `package.json`, such as `1.1.0`, and commit it. The build number is counted for you.
 2. Run `npm ci`, then `node scripts/get-ffmpeg.js` (the tests of the player need it), then `npm test`, then `npm run release`.
-3. Open the `.dmg` on a Mac that has never had Undertow, and check that it opens and downloads something.
+3. Open the `.dmg` on a Mac that has never had Undertow, and check that it opens and downloads something. GitHub's Macs do this too, see below.
+
+## Try it on Macs you don't have
+
+`.github/workflows/mac.yml` makes the disk image on one of GitHub's Macs, then installs and uses that same file on four others: Intel and Apple Silicon, on macOS 15 and macOS 26. It runs when the code changes, and with the Run workflow button under Actions, "Mac". GitHub's standard Macs are free for public projects.
+
+`test/mac/use-app.js` is what it does there: opens the disk image, lets Undertow move itself to Applications, downloads from another program on the same Mac, plays a film, and removes it again. Don't run it on a Mac you use. It replaces Undertow in Applications and its list.
 
 ## Set up signing, once
 
@@ -79,7 +85,7 @@ The script signs the app, has Apple check it, attaches Apple's answer, and then 
 To check the result yourself:
 
 ```
-spctl --assess --type execute -vv dist/Undertow-darwin-arm64/Undertow.app
+spctl --assess --type execute -vv dist/Undertow-darwin-universal/Undertow.app
 ```
 
 It should say `accepted` and `source=Notarized Developer ID`.

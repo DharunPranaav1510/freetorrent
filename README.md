@@ -4,9 +4,9 @@ A calm torrent downloader for Mac. It opens magnet links and .torrent files, let
 
 ## Install it
 
-You need a Mac with Apple Silicon (M1 or newer), macOS 13 or newer, and about 3 GB of free space. You don't need an Apple Developer account.
+You need a Mac with macOS 13 or newer. Intel and Apple Silicon (M1 or newer) both work. Undertow takes about 1 GB, and making it yourself needs about 3 GB for a moment. You don't need an Apple Developer account.
 
-**If someone gave you a file ending in `.dmg`:** open it and drag Undertow onto the Applications folder next to it. Then read "macOS won't open it" below, in case it is blocked the first time.
+**If someone gave you a file ending in `.dmg`:** open it and drag Undertow onto the Applications folder next to it. The same file works on every Mac. Then read "macOS won't open it" below, in case it is blocked the first time.
 
 **To make it yourself:**
 
@@ -19,7 +19,7 @@ git clone https://github.com/DharunPranaav1510/freetorrent.git
 cd freetorrent
 npm ci
 npm run build
-open dist/Undertow-darwin-arm64
+open dist/Undertow-darwin-*
 ```
 
 4. Drag Undertow from the window that opens to your Applications folder, and open it from there.
@@ -35,7 +35,7 @@ cd freetorrent
 git pull
 npm ci
 npm run build
-open dist/Undertow-darwin-arm64
+open dist/Undertow-darwin-*
 ```
 
 Drag the new one to Applications and press Replace. macOS may ask again about things you allowed before, such as OneDrive. Undertow doesn't look for newer versions by itself.
@@ -63,11 +63,11 @@ Undertow sends pieces of your torrents to other people only when all three are t
 
 - Undertow is open. Closing the window keeps it open in the background. ⌘Q stops it.
 - Your Mac is plugged in.
-- You are on your home Wi-Fi. Set it once: at home, open Settings and press "Use this Wi-Fi".
+- You are on your home network. Set it once: at home, open Settings and press "Use this network". A cable counts too, if it goes to the same router.
 
-This also holds while something is downloading. Until you set your home Wi-Fi, nothing is sent. Finished torrents say "Downloaded" and start sharing by themselves when all three are true, until the limit under "Sharing".
+This also holds while something is downloading. Until you set your home network, nothing is sent. Finished torrents say "Downloaded" and start sharing by themselves when all three are true, until the limit under "Sharing".
 
-macOS keeps the name of your Wi-Fi private, so Undertow recognises your router instead. If you get a new router, press "Use this Wi-Fi" again. To send everywhere, switch off "Only send to others at home".
+macOS keeps the name of your Wi-Fi private, so Undertow recognises your router instead. If you get a new router, press "Use this network" again. To send everywhere, switch off "Only send to others at home".
 
 Downloading always sends small messages, such as asking for the next piece. Some downloads can be slower away from home, because people prefer those who send something back.
 
@@ -158,7 +158,7 @@ This opens a page in your browser with every colour, button, dialog and screen, 
 | `src/guard.js` | Checks everything the window asks for, and asks before opening files that can run |
 | `src/download-log.js` | The anonymous log |
 | `src/default-app.js` | Asks the Mac which app opens films and music, and changes it |
-| `src/network.js` | Recognises your home Wi-Fi |
+| `src/network.js` | Recognises your home network |
 | `src/onedrive.js` | Copies finished downloads to OneDrive |
 | `src/player/` | The player: `main.js` is its window and files, `ffmpeg.js` runs FFmpeg, `ui/` is what you see |
 | `scripts/get-ffmpeg.js` | Downloads FFmpeg for the player |

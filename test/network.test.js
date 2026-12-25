@@ -23,11 +23,13 @@ const VPN = `<dictionary> {
 }
 `
 
-test('21. the home Wi-Fi is known by its router', () => {
+test('21. the home network is known by its router', () => {
   assert.equal(routerOf(WIFI, 'en0'), 'f0:09:0d:12:34:56')
   assert.equal(routerOf(VPN + WIFI, 'en0'), 'f0:09:0d:12:34:56', 'also behind a VPN')
   assert.equal(routerOf(CABLE + WIFI, 'en0'), 'f0:09:0d:12:34:56')
-  assert.equal(routerOf(CABLE, 'en0'), null, 'a cable is not the Wi-Fi')
+  assert.equal(routerOf(CABLE, 'en0'), 'aa:bb:0d:12:34:56', 'with Wi-Fi off, a cable counts')
+  assert.equal(routerOf(CABLE, null), 'aa:bb:0d:12:34:56', 'on a Mac without Wi-Fi too')
+  assert.equal(routerOf(VPN.replace('Addresses', 'ARPResolvedHardwareAddress : aa:bb:cc:dd:ee:ff\n  Addresses'), 'en0'), null, 'a VPN never does')
   assert.equal(routerOf(WIFI.replace(/.*ARPResolvedHardware.*\n/, ''), 'en0'), null, 'unknown counts as away')
   assert.equal(routerOf('  No such key\n', 'en0'), null)
   assert.equal(routerOf('', 'en0'), null)

@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { appleSettings, atLeast, findIdentity } from '../scripts/checks.js'
 import { notices, packagesIn } from '../scripts/notices.js'
-import { BUNDLE_ID, copyright, LEAVE_OUT, plistProblems } from '../scripts/pack.js'
+import { BUNDLE_ID, chipsOf, copyright, LEAVE_OUT, plistProblems } from '../scripts/pack.js'
 import { makeImage, signForEveryone, signHere } from '../scripts/sign.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -46,6 +46,16 @@ test('only what the app needs goes into it', () => {
   for (const file of ['/vendor', '/vendor/ffmpeg/darwin-arm64/ffmpeg', '/scripts/build.js', '/docs', '/build', '/README.md', '/test', '/.git', '/package-lock.json', '/srcs', '/node_modules/.package-lock.json', '/node_modules/a/.github/x.yml', '/node_modules/a/index.js.map', '/node_modules/a/index.d.ts', '/node_modules/@a/b/test/x.js', '/node_modules/a/node_modules/b/test', '/node_modules/a/prebuilds', '/node_modules/webtorrent/dist/sw.min.js']) {
     assert.equal(left(file), true, file)
   }
+})
+
+test('it is known which chips a program is for', () => {
+  const fat = (...chips) => Buffer.concat([Buffer.from('cafebabe', 'hex'), Buffer.from([0, 0, 0, chips.length]), ...chips.map(chip => Buffer.concat([Buffer.from(chip, 'hex'), Buffer.alloc(16)]))])
+  assert.deepEqual(chipsOf(Buffer.from('cffaedfe0c00000100000000', 'hex')), ['arm64'])
+  assert.deepEqual(chipsOf(Buffer.from('cffaedfe0700000103000000', 'hex')), ['x64'])
+  assert.deepEqual(chipsOf(fat('01000007', '0100000c')), ['arm64', 'x64'])
+  assert.equal(chipsOf(Buffer.from('cafebabe00000041', 'hex')), null, 'a Java file')
+  assert.equal(chipsOf(Buffer.from('#!/bin/sh\n')), null)
+  assert.equal(chipsOf(Buffer.alloc(0)), null)
 })
 
 test('a wrong Info.plist is noticed', () => {
