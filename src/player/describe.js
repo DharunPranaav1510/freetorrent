@@ -69,6 +69,7 @@ export function mimeOf (stream, container = '') {
   // AVI only says when each picture is decoded, not when it is shown.
   if (/\bavi\b/.test(container) && stream.has_b_frames) return null
   const bits = depth(stream)
+  if (bits === 9) return null // Chromium takes 9 bits for 10, which makes the picture dark and green.
   const level = number(stream.level)
   const profile = stream.profile || ''
   let codec = null

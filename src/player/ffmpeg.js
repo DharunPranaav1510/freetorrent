@@ -115,7 +115,7 @@ export async function measure (file, { index, fps = 0 }, begin, { signal } = {})
 // ---------------------------------------------------------------------------
 // Playing
 
-const PACKED = ['-map_metadata', '-1', '-map_chapters', '-1', '-copyts', '-avoid_negative_ts', 'disabled', '-use_editlist', '0', '-output_ts_offset', String(SHIFT), '-f', 'mp4', '-movflags', '+frag_keyframe+empty_moov+default_base_moof+frag_discont', 'pipe:1']
+const packed = (later = 0) => ['-map_metadata', '-1', '-map_chapters', '-1', '-copyts', '-avoid_negative_ts', 'disabled', '-use_editlist', '0', '-output_ts_offset', String(SHIFT + later), '-f', 'mp4', '-movflags', '+frag_keyframe+empty_moov+default_base_moof+frag_discont', 'pipe:1']
 
 const from = (file, at) => [...(at > 0 ? ['-ss', at.toFixed(6)] : []), ...LOCAL, '-i', `file:${file}`]
 
@@ -160,17 +160,19 @@ const colourTags = ({ colours }) => colours ? ['-color_primaries', colours.prima
  * seconds later. `hdr` keeps HDR when re-encoding, as HEVC; without it HDR is
  * turned into ordinary colours. `chip` uses the Mac's own video hardware.
  * `key` is where the last whole picture before `at` is, for files that can't
- * find it themselves (see `keyBefore`), and `begin` the file's own first time.
+ * find it themselves (see `keyBefore`), and `bytes` its place in the file if
+ * there is no other way to it. `begin` is the file's own first time.
  */
-export function videoArgs (file, video, { at = 0, copy = true, deinterlace = false, burn = null, burnDelay = 0, hdr = false, chip = MAC, key = null, begin = 0 } = {}) {
-  const source = key === null ? from(file, at) : ['-noaccurate_seek', ...from(file, key)]
+export function videoArgs (file, video, { at = 0, copy = true, deinterlace = false, burn = null, burnDelay = 0, hdr = false, chip = MAC, key = null, bytes = null, begin = 0 } = {}) {
+  const source = bytes !== null ? ['-skip_initial_bytes', String(bytes), ...from(file, 0)] : key === null ? from(file, at) : ['-noaccurate_seek', ...from(file, key)]
+  const later = bytes === null ? 0 : key // What is skipped isn't counted.
   if (copy && !deinterlace && burn === null) {
-    return [...QUIET, '-fflags', '+genpts', ...source, '-map', `0:${video.index}`, '-c:v', 'copy', ...colourTags(video), ...(video.hevc ? ['-tag:v', 'hvc1'] : []), ...PACKED]
+    return [...QUIET, '-fflags', '+genpts', ...source, '-map', `0:${video.index}`, '-c:v', 'copy', ...colourTags(video), ...(video.hevc ? ['-tag:v', 'hvc1'] : []), ...packed(later)]
   }
   const deep = Boolean(video.hdr && hdr && chip)
   const [width, height] = outSize(video)
   const [wide, tall] = video.rotation % 180 ? [video.height, video.width] : [video.width, video.height]
-  const steps = key === null ? [] : [`trim=start=${(at + begin).toFixed(6)}`]
+  const steps = key === null ? [] : [`trim=start=${(at + begin - later).toFixed(6)}`]
   if (deinterlace) steps.push('bwdif=mode=send_field:deint=all')
   if (!video.hdr) steps.push(...colourSteps(video.colours))
   if (width !== wide || height !== tall) steps.push(`scale=${width}:${height}`)
@@ -187,7 +189,7 @@ export function videoArgs (file, video, { at = 0, copy = true, deinterlace = fal
       : ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-profile:v', 'high']
   // Falls back to the processor by itself if the chip can't read this one.
   const decode = chip && ['h264', 'hevc', 'vp9', 'av1', 'prores'].includes(video.codec) ? ['-hwaccel', 'videotoolbox'] : []
-  return [...QUIET, ...decode, ...source, ...paint, ...codec, '-bf', '0', '-g', '48', '-fps_mode', 'vfr', '-enc_time_base', '1:90000', '-frag_duration', '250000', ...PACKED]
+  return [...QUIET, ...decode, ...source, ...paint, ...codec, '-bf', '0', '-g', '48', '-fps_mode', 'vfr', '-enc_time_base', '1:90000', '-frag_duration', '250000', ...packed(later)]
 }
 
 /** Chromium takes FLAC up to 192,000 Hz. Higher ones are halved until they fit. */
@@ -208,13 +210,15 @@ function speakers ({ layout, channels }) {
 
 /** FFmpeg's instructions for the sound: lossless, without gaps, and starting
  *  exactly at `at`, which may be a little below zero for sound that is played
- *  late. `begin` is the file's own first time (item.start). */
-export function audioArgs (file, audio, { at = 0, pitch = 0, begin = 0 } = {}) {
+ *  late. `begin` is the file's own first time (item.start), and `format`
+ *  FFmpeg's name for the kind of file. */
+export function audioArgs (file, audio, { at = 0, pitch = 0, begin = 0, format = '' } = {}) {
   const rate = playRate(audio.rate)
+  const lost = at > 0 && /^(mlp|truehd)$/.test(format) // After a jump in one of these, FFmpeg counts from zero again.
   // Silence fills any gap, so that the film never waits for sound that isn't
   // there. The rate changes in a step of its own, because FFmpeg would count
   // `first_pts` at the old rate.
-  const steps = [...(rate === audio.rate ? [] : [`aresample=${rate}`]), `aresample=async=1:first_pts=${Math.round((at + begin) * rate)}`]
+  const steps = [...(lost ? [`asetpts=PTS+${at.toFixed(6)}/TB`] : []), ...(rate === audio.rate ? [] : [`aresample=${rate}`]), `aresample=async=1:first_pts=${Math.round((at + begin) * rate)}`]
   if (pitch) {
     const higher = 2 ** (pitch / 12)
     // Sped up or slowed down to change the pitch, then stretched back. These
@@ -223,7 +227,7 @@ export function audioArgs (file, audio, { at = 0, pitch = 0, begin = 0 } = {}) {
   }
   const deep = audio.bits > 16
   steps.push(`aformat=sample_fmts=${deep ? 's32' : 's16'}:channel_layouts=${speakers(audio)}`)
-  return [...QUIET, ...from(file, at), '-map', `0:${audio.index}`, '-af', steps.join(','), '-c:a', 'flac', '-compression_level', '1', ...(deep ? ['-bits_per_raw_sample', '24'] : []), '-strict', '-2', '-frag_duration', '500000', ...PACKED]
+  return [...QUIET, ...(lost ? ['-noaccurate_seek'] : []), ...from(file, at), '-map', `0:${audio.index}`, '-af', steps.join(','), '-c:a', 'flac', '-compression_level', '1', ...(deep ? ['-bits_per_raw_sample', '24'] : []), '-strict', '-2', '-frag_duration', '500000', ...packed()]
 }
 
 /** Starts FFmpeg and hands over what it writes, only as fast as it is read.
@@ -265,7 +269,9 @@ export async function stream (args, signal) {
 
 // These have no list of where the whole pictures are. Asked for a time, FFmpeg
 // would start at the next one, which can be ten seconds too late.
-const LOOSE = /\b(mpegts|mpeg|mpegvideo|h264|hevc)\b/
+const LOOSE = /\b(mpegts|mpeg)\b/
+// And these are nothing but pictures, without a time, so FFmpeg can't jump at all.
+const RAW = /^(h264|hevc|m4v|mpegvideo|obu|vvc)$/
 
 /** The time of the last whole picture before `at`, or null if FFmpeg finds it
  *  by itself. `format` is FFmpeg's name for the kind of file. */
@@ -281,10 +287,20 @@ export async function keyBefore (file, video, { at, begin, format }, signal) {
   return null
 }
 
+/** The last whole picture before `at` in a raw film: its time, by counting all
+ *  that come before it, and its place in the file. */
+async function wholeBefore (file, { index, fps }, at, signal) {
+  const one = 1 / (fps || 25)
+  const lines = String(await run('ffprobe', ['-hide_banner', '-loglevel', 'error', ...LOCAL, '-select_streams', String(index), '-read_intervals', `%+#${Math.floor(at / one) + 1}`, '-show_entries', 'packet=pos,flags', '-of', 'csv=p=0', '-i', `file:${file}`], { signal, timeout: 60_000 })).split('\n')
+  const last = lines.findLastIndex(line => /,K/.test(line))
+  return last > 0 ? { key: last * one, bytes: parseInt(lines[last]) } : { key: 0, bytes: 0 }
+}
+
 /** The picture, by the Mac's chip if it can and by the processor if it can't.
  *  Resolves with the stream and the name of what made it ("copy" if nothing did). */
 export async function videoStream (file, video, { format = '', ...choice }, signal) {
-  choice.key = await keyBefore(file, video, { at: choice.at, begin: choice.begin, format }, signal).catch(() => null)
+  if (choice.at && RAW.test(format)) Object.assign(choice, await wholeBefore(file, video, choice.at, signal))
+  else choice.key = await keyBefore(file, video, { at: choice.at, begin: choice.begin, format }, signal).catch(() => null)
   const go = async more => {
     const args = videoArgs(file, video, { ...choice, ...more })
     return { body: await stream(args, signal), encoder: args[args.indexOf('-c:v') + 1] }

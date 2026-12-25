@@ -235,6 +235,7 @@ export class Source extends EventTarget {
   #ready = null
   #duration = 0
   #said = 0 // The duration last told.
+  #exact = false // Whether that was seen, by having everything up to the end.
   #target = 0
   #placed = 0
   #moving = false
@@ -292,6 +293,7 @@ export class Source extends EventTarget {
     this.#spans = {}
     this.#duration = item.duration || 0
     this.#said = this.#duration
+    this.#exact = false
     this.#encode = false
     this.#retried = -Infinity
     this.#worked.clear()
@@ -360,7 +362,7 @@ export class Source extends EventTarget {
   }
 
   setLength (seconds) {
-    if (this.#duration) return // Played to the end by now, which is more exact.
+    if (this.#exact) return
     this.#duration = seconds
     this.#tellLength()
   }
@@ -485,7 +487,7 @@ export class Source extends EventTarget {
     await opened
     URL.revokeObjectURL(url)
     if (turn !== this.#turn) return
-    media.duration = (this.#duration || 1e6) + SHIFT // Without a length it won't go past what it holds.
+    media.duration = 1e6 // Nobody can go past this, and what a file says of its length can be wrong.
     this.#media = media
     for (const kind of this.#lineup(this.#target)) {
       this.#feeds[kind] = new Feed(kind, kind === 'audio' ? SOUND : this.#videoType, media, {
@@ -556,7 +558,7 @@ export class Source extends EventTarget {
 
   #arrived () {
     const video = this.#video
-    if (!this.#media || video.seeking || video.readyState < 2) return
+    if (!this.#media || video.error || video.seeking || video.readyState < 2) return
     if (Math.abs(this.#target - this.#placed) > 0.001 && this.#moving) return this.#go()
     if (this.#moving) {
       this.#moving = false
@@ -657,6 +659,7 @@ export class Source extends EventTarget {
     if (this.#media.readyState !== 'open') return
     this.#media.endOfStream()
     this.#duration = Math.max(...Object.values(this.#feeds).map(feed => feed.end))
+    this.#exact = true
     for (const span of Object.values(this.#spans)) {
       if (this.#duration - span.to < 1) delete span.to
     }

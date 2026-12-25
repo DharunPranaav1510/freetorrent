@@ -134,14 +134,18 @@ function seconds (ask, entry) {
 
 const within = (value, least, most) => Math.min(most, Math.max(least, Number(value) || 0))
 
+// These kinds of file have nowhere to write down how long they are, so what
+// FFmpeg says is a guess by their first moments, which can be five times too long.
+const GUESSED = /^(aac|ac3|dts|eac3|loas|m4v|mp3|mpegvideo)$/
+
 /** Some recordings don't say how long they are. The one that is played is read
  *  to its end, to find out. */
 function findLength (id, entry) {
-  const { path: file, item } = entry
-  if (item.duration || entry.measured) return
+  const { path: file, item, info } = entry
+  if (entry.measured || (item.duration && !GUESSED.test(info.format.format_name))) return
   entry.measured = true
   measure(file, item.videos[0] ?? item.audios[0], item.start).then(duration => {
-    if (!(duration > 0)) return
+    if (!(duration > 0) || Math.abs(duration - item.duration) < 0.5) return
     item.duration = duration
     tell({ type: 'length', id, duration })
   }).catch(() => {}) // The window goes by what it has loaded until then.
@@ -170,7 +174,7 @@ async function media ([id, kind, part], ask, signal) {
     findLength(id, entry)
     // Sound that is played late begins a little before zero, with silence.
     const early = within(ask.get('at'), -SHIFT + 1, 0)
-    return respond(await stream(audioArgs(file, audio, { at: early || seconds(ask, entry), pitch: within(ask.get('pitch'), -12, 12), begin: item.start }), newest('audio', signal)), 'audio/mp4')
+    return respond(await stream(audioArgs(file, audio, { at: early || seconds(ask, entry), pitch: within(ask.get('pitch'), -12, 12), begin: item.start, format: entry.info.format.format_name }), newest('audio', signal)), 'audio/mp4')
   }
   if (kind === 'thumb') return thumb(id, entry, ask, signal)
   if (kind === 'cover') return coverOf(entry, signal)

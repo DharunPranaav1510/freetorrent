@@ -23,7 +23,8 @@ const toHdr = curve => ['-vf', `setparams=color_primaries=bt709:color_trc=bt709:
 const speakers = (layout, count) => ['-af', `aformat=channel_layouts=mono,pan=${layout}|${Array.from({ length: count }, (_, n) => `c${n}=c0`).join('|')}`]
 
 // name: [FFmpeg's arguments, what is special about it]. `after` needs another
-// one first, `late` is when its picture is there, `keep` is how much is left of it.
+// one first, `late` is when its picture is there, `keep` is how much is left of
+// it, `seconds` is its length where that has to be found out.
 export const KINDS = {
   // Films as they are found everywhere.
   'mp4 h264 aac.mp4': [[...picture(), ...tone(), ...H264, '-c:a', 'aac'], { copied: true }],
@@ -31,6 +32,8 @@ export const KINDS = {
   'mkv hevc.mkv': [[...picture('1920x1080', 24), ...tone(), ...HEVC, '-pix_fmt', 'yuv420p', '-c:a', 'ac3'], { copied: 'mac' }],
   'mp4 hevc 10 bit.mp4': [[...picture('1920x1080', 24), ...tone(), ...HEVC, '-pix_fmt', 'yuv420p10le', '-c:a', 'aac'], { copied: 'mac' }],
   'mkv h264 10 bit flac.mkv': [[...picture(), ...tone(), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le', '-c:a', 'flac'], {}],
+  // Chromium says it can show this one, and then can't.
+  'mkv h264 4-4-4 10 bit.mkv': [[...picture(), ...tone(), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv444p10le', '-c:a', 'aac'], {}],
   'webm vp9 opus.webm': [[...picture(), ...tone(), '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '2M', '-c:a', 'libopus'], { copied: true }],
   'webm vp8 vorbis.webm': [[...picture('640x360'), ...tone(), '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '1M', '-c:a', 'libvorbis'], {}],
   'mkv av1.mkv': [[...picture(), ...tone(), ...AV1, '-pix_fmt', 'yuv420p', '-c:a', 'libopus'], { copied: true }],
@@ -67,6 +70,7 @@ export const KINDS = {
   'picture comes late.mkv': [['-itsoffset', '1.5', '-i', 'mp4 h264 aac.mp4', '-i', 'mp4 h264 aac.mp4', '-map', '0:v', '-map', '1:a', '-c', 'copy'], { copied: true, late: 1.8, after: 'mp4 h264 aac.mp4' }],
   'one picture.mp4': [[...picture('640x360', 25, 0.04), ...tone(440, 0.04), ...H264, '-c:a', 'aac'], { short: true }],
   'half a second.mkv': [[...picture('640x360', 25, 0.5), ...tone(440, 0.5), ...H264, '-c:a', 'ac3'], { short: true }],
+  'raw from a camera.h264': [[...picture('640x360', 25, 90), ...H264], { copied: true, seconds: 90, tones: [] }],
   'broken off.mkv': [['-i', 'mp4 h264 aac.mp4', '-c', 'copy', '-f', 'matroska', '-live', '1'], { copied: true, after: 'mp4 h264 aac.mp4' }],
   'cut off.mkv': [['-i', 'mp4 h264 aac.mp4', '-c', 'copy'], { copied: true, after: 'mp4 h264 aac.mp4', keep: 0.6 }],
   'ten hours.mkv': [[...picture('320x180', 1, 36000), ...tone(440, 36000, 8000), ...H264, '-g', '20', '-c:a', 'ac3', '-ar', '32000', '-b:a', '32k'], { copied: true }],
@@ -87,7 +91,9 @@ export const KINDS = {
   'song.aiff': [[...tone(), '-c:a', 'pcm_s24be'], {}],
   'song 8 kHz 8 bit.wav': [[...tone(440, 10, 8000), '-c:a', 'pcm_u8'], {}],
   'song 768 kHz 64 bit.wav': [[...tone(440, 6, 768000), '-c:a', 'pcm_f64le'], {}],
-  'song 7.1.4.wav': [[...tone(), ...speakers('7.1.4', 12), '-c:a', 'pcm_s24le'], {}]
+  'song 7.1.4.wav': [[...tone(), ...speakers('7.1.4', 12), '-c:a', 'pcm_s24le'], {}],
+  // Starts with little to write down, so guessing by that makes it far too long.
+  'song without a length.aac': [['-f', 'lavfi', '-i', 'aevalsrc=if(lt(t\\,20)\\,0.3*sin(440*2*PI*t)\\,random(0)-0.5):s=48000:d=90', '-c:a', 'aac'], { seconds: 90 }]
 }
 
 /** Makes them all in `folder`, a few at a time. Those that are there already stay. */

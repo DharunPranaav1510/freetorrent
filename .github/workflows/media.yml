@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: media-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # Free Macs are rare, so a run that waits for one keeps its place.
 
 jobs:
   play:

@@ -6,7 +6,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { describe } from '../src/player/describe.js'
-import { measure, probe, run, SHIFT, stopAll, thumbArgs, videoArgs } from '../src/player/ffmpeg.js'
+import { audioArgs, measure, probe, run, SHIFT, stopAll, thumbArgs, videoArgs, videoStream } from '../src/player/ffmpeg.js'
 
 let dir
 const at = name => path.join(dir, name)
@@ -117,4 +117,34 @@ test('the length of a recording that doesn’t say it is found by reading it', a
     const found = await measure(at(name), item.videos[0], item.start)
     assert.ok(Math.abs(found - 9) < 0.05, `${name} is ${found} seconds long`)
   }
+})
+
+test('a raw film can be jumped in, though it has no times', async () => {
+  for (const [name, ...kind] of [['raw.h264', 'libx264'], ['raw.hevc', 'libx265', '-x265-params', 'log-level=none'], ['raw.m2v', 'mpeg2video']]) {
+    await make('-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=25:d=12', '-c:v', ...kind, '-pix_fmt', 'yuv420p', '-g', '50', at(name))
+    const info = await probe(at(name))
+    const { start: begin, videos: [video] } = describe(info, at(name))
+    for (const copy of [true, false]) {
+      const { body } = await videoStream(at(name), video, { at: 9.1, copy, chip: false, begin, format: info.format.format_name })
+      await fs.writeFile(at('out.mp4'), Buffer.from(await new Response(body).arrayBuffer()))
+      const times = String(await run('ffprobe', ['-v', 'error', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', at('out.mp4')])).trim().split('\n').map(line => parseFloat(line) - SHIFT)
+      const [first, last] = [Math.min(...times), Math.max(...times)]
+      assert.ok(copy ? first > 7.5 && first < 9.1 : Math.abs(first - 9.1) < 0.05, `${name}, ${copy ? 'copied' : 're-encoded'}, starts at ${first}`)
+      assert.ok(Math.abs(last - 11.96) < 0.2, `${name}, ${copy ? 'copied' : 're-encoded'}, ends at ${last}`)
+    }
+  }
+})
+
+test('raw TrueHD sound can be jumped in, though FFmpeg then counts from zero again', async () => {
+  await make('-f', 'lavfi', '-i', 'sine=r=48000:d=12', '-c:a', 'truehd', '-strict', '-2', at('raw.thd'))
+  const { audios: [audio] } = await look('raw.thd')
+  await fs.writeFile(at('out.mp4'), await run('ffmpeg', audioArgs(at('raw.thd'), audio, { at: 9, format: 'truehd' })))
+  const times = String(await run('ffprobe', ['-v', 'error', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', at('out.mp4')])).trim().split('\n').map(line => parseFloat(line) - SHIFT)
+  assert.ok(Math.abs(times[0] - 9) < 0.01 && Math.abs(times.at(-1) - 12) < 0.15, `goes from ${times[0]} to ${times.at(-1)}`)
+})
+
+test('films with 9 bits for each colour are re-encoded, because Chromium shows them dark and green', () => {
+  const film = { codec_type: 'video', codec_name: 'h264', profile: 'High 10', level: 40, width: 640, height: 360, index: 0 }
+  assert.equal(describe({ streams: [{ ...film, pix_fmt: 'yuv420p9le' }] }, 'a.mkv').videos[0].mime, null)
+  assert.match(describe({ streams: [{ ...film, pix_fmt: 'yuv420p10le' }] }, 'a.mkv').videos[0].mime, /avc1/)
 })

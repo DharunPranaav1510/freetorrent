@@ -51,7 +51,7 @@ async function original (ffmpeg, file, { hdr, duration, video }, at) {
     'format=rgba'
   ].filter(Boolean)
   // Read from the start where that is quick, because a jump isn't always exact.
-  const whole = duration < 60 && width * height < 3e6
+  const whole = duration < 100 && width * height < 3e6
   const from = Math.max(0, at - 0.004).toFixed(4)
   if (whole) steps.unshift(`select=gte(t\\,${from})`)
   const { stdout } = await run(ffmpeg, ['-v', 'error', '-nostdin', ...(whole ? [] : ['-ss', from]), '-i', `file:${file}`, '-map', `0:${video.index}`, '-frames:v', '1', '-vf', steps.join(','), '-f', 'rawvideo', '-'], { encoding: 'buffer', maxBuffer: 1e6, timeout: 60_000 })
@@ -70,18 +70,21 @@ function difference (a, b) {
 }
 
 async function check (name, special, tools) {
-  const { copied = false, hdr = false, short = false, tones = [440] } = special
+  const { copied = false, hdr = false, short = false, seconds = 0, tones = [440] } = special
   const file = path.join(folder, name)
   const bad = []
   const notes = []
   const began = Date.now()
-  if (win && !win.isDestroyed()) await page('test.shown = 0; test.at = null; test.encoder = null; test.errors.length = 0; for (const dialog of document.querySelectorAll("dialog")) dialog.close(); return 1')
+  // Paused first, because a film that is opened has to start by itself.
+  if (win && !win.isDestroyed()) await page('document.querySelector("#video").pause(); test.shown = 0; test.at = null; test.encoder = null; test.errors.length = 0; for (const dialog of document.querySelectorAll("dialog")) dialog.close(); return 1')
   win = await tools.openMedia([file])
   let item
-  for (let n = 0; n < 40 && !item?.duration; n++) { // The length can come a little later.
+  const known = () => item?.duration && (!seconds || Math.abs(item.duration - seconds) < 0.5)
+  for (let n = 0; n < 40 && !known(); n++) { // The length can come a little later.
+    if (n) await sleep(100)
     item = await page('return (await undertow.call("hello")).value.items.at(-1)')
-    if (!item.duration) await sleep(100)
   }
+  if (!known()) bad.push(`says it is ${item.duration} seconds long`)
   const film = item.kind === 'video'
   const first = await until(now => now.dialog || now.button === 'retry' || (now.ready > 2 && now.at > 0.02 && !now.seeking && (!film || now.shown > 0)), 30_000)
   if (!first) return { bad: [`didn’t start: ${JSON.stringify(await state())}`], notes }
@@ -177,7 +180,7 @@ async function steps (tools) {
   }
   await step(0, 'frameBack', -0.001, 0.001)
   await step(0, 'frame', 0.039, 0.041)
-  await step(5, 'frameBack', 4.95, 4.97)
+  await step(5.02, 'frameBack', 4.95, 4.97)
   await step(9.9, 'frame', 9.95, 9.97, 4) // Two to the last one, and it stays there.
   await page('document.querySelector("#video").currentTime = 4; document.querySelector("#video").play(); return 1')
   for (const [name, times] of [['audioDelayUp', 6], ['audioDelayDown', 12]]) {
