@@ -114,7 +114,9 @@ export class Page {
   async wait (selector, words, ms) { await until(() => this.sees(selector, words), `“${words ?? selector}”`, ms) }
   async gone (selector, words, ms) {
     await until(async () => !await this.sees(selector, words), `“${words ?? selector}” to go`, ms)
-    await sleep(60) // Keys go to the window again from the next frame on.
+    // Until the next frame, keys still go to the button that was pressed in it.
+    await until(() => this.run('() => document.activeElement?.checkVisibility() ?? true'), 'the keys to go to the window again')
+    await sleep(60)
   }
 
   /** The middle of it, once it has stopped moving and nothing is in front of it. */

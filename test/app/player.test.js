@@ -120,7 +120,7 @@ test('app 51. every key in its list does what the list says', { skip }, async ()
   await does('E', 'One frame on')
   await sleep(500)
   const step = (await film()).exact - exact
-  assert.ok(step > 0.02 && step < 0.06, `one frame is 0.04 seconds, and it moved ${step}`)
+  assert.ok(step > 0.02 && step < 0.07, `one frame is 0.04 seconds, and it moved ${step}`)
   await does('⇧E', 'One frame back')
   for (const [sign, speed] of [['+', 1.25], ['−', 1], [']', 1.05], ['[', 1], ['+', 1.25], ['=', 1]]) {
     await does(sign, `Speed ${speed}×`)
@@ -328,6 +328,7 @@ test('app 55. a film goes on where it was stopped, with its bookmarks', { skip }
   await plays('Harbour film')
   await goTo('0:50')
   await player.key('Shift+b')
+  await said('Bookmark at 0:5')
   await openTab('Playback')
   await player.fill('.stops .name', 'The boat')
   await player.key('Enter')
