@@ -139,7 +139,8 @@ const ORDINARY = /^(bt709|bt470bg|smpte170m|smpte240m|fcc|bt2020nc)$/ // All tha
 function colourSteps (colours) {
   if (!colours) return []
   const { matrix, primaries, transfer } = colours
-  const say = space => `setparams=color_primaries=${primaries}:color_trc=${transfer}:colorspace=${space}`
+  const curve = { gamma22: 'bt470m', gamma28: 'bt470bg' }[transfer] ?? transfer // This filter has names of its own.
+  const say = space => `setparams=color_primaries=${primaries}:color_trc=${curve}:colorspace=${space}`
   if (ORDINARY.test(matrix)) return [say(matrix)]
   if (matrix === 'gbr') return ['scale=out_color_matrix=bt709:out_range=tv', 'format=yuv444p', say('bt709')]
   if (matrix === 'ycgco' || matrix === 'bt2020c') return [say(matrix), 'zscale=m=bt709:r=tv', say('bt709')]
@@ -151,7 +152,7 @@ function colourSteps (colours) {
 const toOrdinary = ({ hlg }) => `setparams=color_primaries=bt2020:color_trc=${hlg ? 'arib-std-b67' : 'smpte2084'}:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv`
 
 /** For a picture that is passed on as it is: writes its colours next to it. */
-const colourTags = ({ colours }) => colours ? ['-color_primaries', colours.primaries, '-color_trc', colours.transfer, '-colorspace', colours.matrix, '-color_range', colours.range] : []
+const colourTags = ({ colours }) => colours ? ['-color_primaries', colours.primaries, '-color_trc', colours.transfer, '-colorspace', colours.matrix === 'gbr' ? 'rgb' : colours.matrix, '-color_range', colours.range] : []
 
 /**
  * FFmpeg's instructions for the picture. `video` is the item's description of

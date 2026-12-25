@@ -632,6 +632,7 @@ export class Source extends EventTarget {
       picture.swapped = false
       this.#place(at)
     }
+    if (video.seeking && Math.abs(at - this.#placed) > 0.05) return // Someone else moved it, which 'seeking' is about to tell.
     const ranges = this.#ranges
     if (covers(ranges, at) || (!video.seeking && video.readyState > (video.paused ? 1 : 2))) return
     const next = ranges.find(([from]) => from > at)

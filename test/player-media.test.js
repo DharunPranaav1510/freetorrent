@@ -56,6 +56,20 @@ test('films made of red, green and blue, or of rare colour kinds, keep their col
   for (const name of ['screen.mov', 'small.mkv', 'rare.mkv']) alike((await passed(name, { copy: false })).colour, GREEN, name)
 })
 
+test('every name for colours that FFprobe gives is one that FFmpeg takes', async () => {
+  const film = { codec_type: 'video', codec_name: 'h264', index: 0, width: 640, height: 360, pix_fmt: 'yuv420p' }
+  const kinds = [
+    ...['gbr', 'bt709', 'fcc', 'bt470bg', 'smpte170m', 'smpte240m', 'ycgco', 'bt2020nc', 'bt2020c', 'smpte2085', 'chroma-derived-nc', 'ictcp', 'ipt-c2'].map(color_space => ({ color_space })),
+    ...['bt470m', 'film', 'bt2020', 'smpte428', 'smpte432', 'ebu3213', 'vgamut'].map(color_primaries => ({ color_primaries })),
+    ...['gamma22', 'gamma28', 'linear', 'log100', 'iec61966-2-1', 'bt2020-10', 'smpte428', 'vlog'].map(color_transfer => ({ color_transfer }))
+  ]
+  await make(...plain('640x360'), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-frames:v', '1', at('one.mkv'))
+  for (const said of kinds) {
+    const { videos: [video] } = describe({ streams: [{ ...film, ...said }] }, 'a.mkv')
+    for (const copy of [true, false]) await run('ffmpeg', videoArgs(at('one.mkv'), video, { copy, chip: false })).catch(err => assert.fail(`${JSON.stringify(said)}, ${copy ? 'copied' : 're-encoded'}: ${err.message}`))
+  }
+})
+
 test('a full-range film isn’t washed out', async () => {
   await make(...plain('1280x720'), '-vf', 'scale=out_color_matrix=bt709:out_range=pc,format=yuvj420p', '-c:v', 'libx264', '-preset', 'ultrafast', at('full.mkv'))
   for (const copy of [true, false]) alike((await passed('full.mkv', { copy })).colour, GREEN, copy ? 'copied' : 're-encoded')

@@ -88,7 +88,7 @@ export function mimeOf (stream, container = '') {
   return codec && `video/mp4; codecs="${codec}"`
 }
 
-const said = value => value && !/^(unknown|unspecified|reserved)$/.test(value) ? value : null
+const said = value => value && !/^(unknown|unspecified|reserved|vlog|vgamut)$/.test(value) ? value : null // Cameras' own kinds mean nothing to Chromium.
 
 /** Which colours the numbers in a picture stand for, by FFmpeg's names. Small
  *  films have older colours than large ones, and many say only half of it or
