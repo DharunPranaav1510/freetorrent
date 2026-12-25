@@ -8,7 +8,7 @@ This page is the reason behind the look. The look itself lives in four places:
 |---|---|
 | `src/ui/theme.css` | Every colour, size, corner, shadow and speed, set once by name, and the shared parts made from them |
 | `src/ui/kit.js` | The functions that make those parts |
-| `design/kit/` | The UI kit: every name and part, when to use it, its code, the water, the whole app with sample torrents and the player with a sample film. Open it with `npm run kit` |
+| `design/kit/` | The UI kit: the logo, every name and part, when to use it, its code, the water, the whole app with sample torrents and the player with a sample film. Open it with `npm run kit` |
 | `test/design.test.js` | Fails if something strays: a colour without a name, teal, words that are hard to read, a gap in the dark theme |
 
 **Something new?** Look in the kit first. If a part is there, use it. If not, build it from the names in `theme.css`. If a second screen needs it too, move it to `kit.js` and `theme.css`, and add it to `design/kit/parts.js` (or `tokens.js` for a new name).
@@ -23,12 +23,12 @@ This page is the reason behind the look. The look itself lives in four places:
 
 ### The logo
 
-A **U that a wave cuts in two**. The part above the water stands still, the part below is pulled along: that is an undertow.
+A **U that stands half under water**, cut in two by the wave that runs through it.
 
-- **The icon** is the U in white on orange, with the wave going on to both sides and deeper orange below it. It stands for the app: in the Dock, in Finder and in alerts.
+- **The icon** is the U in white on orange, with the wave going on to both sides and deeper orange below it. It stands for the app: in the Dock, in Finder and in alerts. Its shape is Apple's for Mac icons. In the smallest sizes the U is a little larger, so it stays readable.
 - **The sign with the name** is the U in orange beside "Undertow", at the start of a window's top bar, once. The player shows it only while nothing is playing.
-- Always orange, or white on orange. Never outlined, tilted, stretched or with a shadow. At least 16 px high, with half its width free around it.
-- `LOGO` in `kit.js` is the original. After a change, `npx electron design/brand/make.js` draws every icon file again. `assets/icon.icns` goes into the app. `design/brand/Undertow.icon` has the same layers for Apple’s Icon Composer.
+- Always orange, or white on orange. Don't outline, tilt or stretch it, and don't add a shadow. At least 16 px high, with half its width free around it.
+- `LOGO` in `kit.js` is the original. After a change, `npx electron design/brand/make.js` draws every icon file again. `assets/icon.icns` goes into the app. `design/brand/Undertow.icon` has the same picture in layers, for Apple's Icon Composer. `design/brand/sign.svg` and `sign-white.svg` are for anything outside the app, such as a web page.
 
 The **wave of upright cells** is Undertow's own pattern: the piece map and the empty windows use it. Use it for Undertow itself, not as decoration on other things.
 
