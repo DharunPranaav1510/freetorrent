@@ -603,8 +603,9 @@ export class Subtitles {
   }
 
   // The exact time of the picture on screen, so moving signs stay on their object.
+  // A paused film can stand on a line that begins a little after its picture did.
   #onFrame = (now, frame) => {
-    if (frame) this.#show(null, frame.mediaTime)
+    if (frame) this.#show(null, this.#video.paused ? this.#video.currentTime : frame.mediaTime)
     this.#frame = this.#video.requestVideoFrameCallback(this.#onFrame)
   }
 

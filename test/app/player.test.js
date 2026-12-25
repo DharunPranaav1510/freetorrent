@@ -138,6 +138,8 @@ test('app 51. every key in its list does what the list says', { skip }, async ()
   for (const [sign, line] of [['⇧H', 'First words'], ['⇧H', 'Second words'], ['⇧H', 'Third words'], ['⇧G', 'Second words'], ['⇧G', 'First words']]) {
     await press(sign)
     await player.wait('.stage', line)
+    await sleep(400)
+    assert.ok(await player.sees('.stage', line), `“${line}” stays`)
   }
 
   await press('⇧L')
@@ -192,7 +194,8 @@ const controls = () => player.run(`() => [...document.querySelectorAll('.pages >
   }
 })`)
 const openTab = async name => {
-  if (!await player.sees('[role=tab]')) await player.key('q')
+  // While the panel slides away, it can still be seen.
+  if (!await player.run('() => document.body.classList.contains("has-drawer")')) await player.key('q')
   await player.click('[role=tab]', name)
   await player.wait('[role=tab][aria-selected=true]', name)
 }
