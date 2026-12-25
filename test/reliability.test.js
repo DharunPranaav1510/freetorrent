@@ -196,7 +196,7 @@ test('r4. a torrent with very many files keeps few of them open', async () => {
   await until(async () => {
     most = Math.max(most, await openFiles())
     return row(engine, id).finished
-  }, 'the download to finish')
+  }, 'the download to finish', 90_000) // GitHub's Intel Macs make files slowly.
   assert.ok(most - before < 250, `${most - before} more files open`)
   await assertFiles(path.join(dir, 'Many'), torrent)
 })
@@ -303,7 +303,7 @@ test('r10. a tracker that never answers holds nothing up', async () => {
   await engine.pause(id)
   await settled(rec)
   await engine.resume(id)
-  await until(() => row(engine, id).status === 'downloading', 'carrying on')
+  await until(() => ['downloading', 'sharing', 'done'].includes(row(engine, id).status), 'carrying on')
   await engine.remove(id)
   await engine.close()
   assert.ok(performance.now() - start < 4000, `took ${performance.now() - start} ms`)

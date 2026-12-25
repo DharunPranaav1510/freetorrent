@@ -7,7 +7,7 @@
 //   design/brand/Undertow.icon         the icon in layers, for Apple's Icon Composer (macOS 26 and newer).
 //                                      Not in assets/: the packager would find it there, and then needs Xcode.
 
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, nativeImage } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -64,7 +64,7 @@ const layered = {
   'supported-platforms': { squares: ['macOS'] }
 }
 
-const SIZES = [['icp4', 16], ['icp5', 32], ['ic11', 32], ['ic12', 64], ['ic07', 128], ['ic13', 256], ['ic08', 256], ['ic14', 512], ['ic09', 512], ['ic10', 1024]]
+const SIZES = [['ic04', 16], ['ic05', 32], ['ic11', 32], ['ic12', 64], ['ic07', 128], ['ic13', 256], ['ic08', 256], ['ic14', 512], ['ic09', 512], ['ic10', 1024]]
 
 async function draw (sizes) {
   const window = new BrowserWindow({ show: false })
@@ -88,6 +88,34 @@ async function draw (sizes) {
   return new Map(sizes.map((size, i) => [size, Buffer.from(pictures[i], 'base64')]))
 }
 
+/** macOS shows noise for a PNG in the two smallest places. They want each colour
+ *  by itself, packed: a number under 128 says how many bytes follow, and a higher
+ *  one how often the next byte is repeated. */
+function argb (png) {
+  const pixels = nativeImage.createFromBuffer(png).toBitmap() // Blue, green, red, alpha.
+  const packed = [Buffer.from('ARGB')]
+  for (const colour of [3, 2, 1, 0]) {
+    const line = []
+    for (let i = 0; i < pixels.length; i += 4) {
+      const alpha = pixels[i + 3]
+      line.push(colour === 3 ? alpha : alpha ? Math.min(255, Math.round(pixels[i + colour] * 255 / alpha)) : 0)
+    }
+    for (let at = 0; at < line.length;) {
+      let same = 1
+      while (same < 130 && line[at + same] === line[at]) same++
+      if (same >= 3) {
+        packed.push(Buffer.from([same + 125, line[at]]))
+        at += same
+        continue
+      }
+      const start = at++
+      while (at < line.length && at - start < 128 && !(line[at] === line[at + 1] && line[at] === line[at + 2])) at++
+      packed.push(Buffer.from([at - start - 1, ...line.slice(start, at)]))
+    }
+  }
+  return Buffer.concat(packed)
+}
+
 function icns (pictures) {
   const part = (name, data) => {
     const head = Buffer.alloc(8)
@@ -95,7 +123,7 @@ function icns (pictures) {
     head.writeUInt32BE(data.length + 8, 4)
     return Buffer.concat([head, data])
   }
-  return part('icns', Buffer.concat(SIZES.map(([name, size]) => part(name, pictures.get(size)))))
+  return part('icns', Buffer.concat(SIZES.map(([name, size]) => part(name, /^ic0[45]$/.test(name) ? argb(pictures.get(size)) : pictures.get(size)))))
 }
 
 app.whenReady().then(async () => {

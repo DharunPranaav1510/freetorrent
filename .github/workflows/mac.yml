@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   make:
-    runs-on: macos-15
+    runs-on: macos-15-intel # The result is the same on either, and these are rarely busy.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7

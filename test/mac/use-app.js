@@ -139,7 +139,8 @@ async function useIt () {
 
   run('open', inImage)
   await until(processes, 'Undertow to start from the disk image')
-  await sleep(5000)
+  await until(() => Number(run('osascript', '-e', 'tell application "System Events" to count windows of process "Undertow"')), 'the question about moving', 90_000)
+  await sleep(1000)
   screen('opened from the disk image')
   run('osascript', '-e', 'tell application "System Events" to key code 36')
   await until(() => exists(path.join(APP, 'Contents', 'Info.plist')), 'Undertow to move to Applications', 60_000)
@@ -147,8 +148,10 @@ async function useIt () {
   run('codesign', '--verify', '--deep', '--strict', APP)
   await sleep(4000)
   screen('moved to Applications')
+  // macOS 15 and newer ask about the local network. Nothing here needs it.
+  spawnSync('osascript', ['-e', 'tell application "System Events" to click button "Allow" of window 1 of process "UserNotificationCenter"'], { timeout: 10_000 })
   await quit()
-  run('hdiutil', 'detach', '/Volumes/Undertow', '-force')
+  spawnSync('hdiutil', ['detach', '/Volumes/Undertow', '-force']) // Undertow has often done it already.
   say('Opened from the disk image, it offers to move to Applications, and does')
 
   const sender = await makeSender(path.join(APP, 'Contents', 'Resources', 'ffmpeg', 'ffmpeg'))
@@ -223,6 +226,13 @@ try {
 } catch (err) {
   screen('where it went wrong')
   console.error(err)
+  const [pid] = processes().split('\n')
+  if (pid) {
+    console.error(run('ps', '-axo', 'pid,etime,stat,command').split('\n').filter(line => line.includes('Undertow')).join('\n'))
+    const { stdout } = spawnSync('sample', [pid, '2'], { encoding: 'utf8', timeout: 60_000 })
+    console.error(stdout?.split('\n').slice(0, 70).join('\n'))
+    console.error(spawnSync('log', ['show', '--last', '3m', '--style', 'compact', '--predicate', 'process == "Undertow" OR eventMessage CONTAINS "in.dharun.undertow"'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 28 }).stdout?.split('\n').slice(0, 60).join('\n'))
+  }
   await inList('return document.body.innerText').then(text => console.error(text), () => {})
   process.exit(1)
 }
