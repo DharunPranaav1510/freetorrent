@@ -39,5 +39,11 @@
   "overrides": {
     "utp-native": "$utp-native",
     "webrtc-polyfill": "$webrtc-polyfill"
+  },
+  "allowScripts": {
+    "lfa-ponyfill": false,
+    "bufferutil": false,
+    "utf-8-validate": false,
+    "ip-set": false
   }
 }
