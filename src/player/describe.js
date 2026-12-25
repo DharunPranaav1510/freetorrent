@@ -3,8 +3,10 @@
 
 import path from 'node:path'
 
-const VIDEO = ['mkv', 'mk3d', 'mp4', 'm4v', 'mov', 'qt', 'webm', 'avi', 'divx', 'wmv', 'asf', 'mpg', 'mpeg', 'mpe', 'm1v', 'm2v', 'vob', 'ts', 'm2ts', 'mts', 'm2t', 'flv', 'f4v', 'ogv', 'ogm', '3gp', '3g2', 'rm', 'rmvb', 'mxf', 'dv', 'nut', 'wtv', 'y4m', 'h264', 'h265', 'hevc', 'ivf']
-const AUDIO = ['mp3', 'm4a', 'm4b', 'aac', 'flac', 'alac', 'ogg', 'oga', 'opus', 'spx', 'wav', 'wave', 'w64', 'aif', 'aiff', 'aifc', 'caf', 'wma', 'ape', 'wv', 'tta', 'tak', 'mpc', 'ac3', 'eac3', 'ec3', 'dts', 'dtshd', 'thd', 'mka', 'mp2', 'amr', 'au', 'dsf', 'dff', 'ra']
+const VIDEO = ['mkv', 'mk3d', 'mp4', 'm4v', 'mov', 'qt', 'webm', 'avi', 'divx', 'wmv', 'asf', 'mpg', 'mpeg', 'mpe', 'm1v', 'm2v', 'vob', 'ts', 'm2ts', 'mts', 'm2t', 'flv', 'f4v', 'ogv', 'ogm', '3gp', '3g2', 'rm', 'rmvb', 'mxf', 'dv', 'nut', 'wtv', 'y4m', 'h264', 'h265', 'hevc', 'ivf',
+  '264', '265', '266', '3gp2', '3gpp', 'amv', 'avc', 'bik', 'dvr-ms', 'evo', 'gxf', 'm2p', 'mp2v', 'mp4v', 'mpeg1', 'mpeg2', 'mpv', 'nsv', 'nuv', 'obu', 'ogx', 'roq', 'tod', 'tp', 'trp', 'vc1', 'vro', 'vvc', 'wm']
+const AUDIO = ['mp3', 'm4a', 'm4b', 'aac', 'flac', 'alac', 'ogg', 'oga', 'opus', 'spx', 'wav', 'wave', 'w64', 'aif', 'aiff', 'aifc', 'caf', 'wma', 'ape', 'wv', 'tta', 'tak', 'mpc', 'ac3', 'eac3', 'ec3', 'dts', 'dtshd', 'thd', 'mka', 'mp2', 'amr', 'au', 'dsf', 'dff', 'ra',
+  '3ga', 'a52', 'aa3', 'adts', 'aob', 'awb', 'bwf', 'f4a', 'f4b', 'm4r', 'mlp', 'mp1', 'mpa', 'mpga', 'oma', 'rf64', 'shn', 'voc', 'vqf', 'weba']
 const LISTS = ['m3u', 'm3u8', 'pls', 'xspf']
 const SUBTITLES = ['srt', 'ass', 'ssa', 'vtt', 'sub', 'smi', 'sami', 'txt']
 
@@ -67,6 +69,7 @@ export function mimeOf (stream, container = '') {
   // AVI only says when each picture is decoded, not when it is shown.
   if (/\bavi\b/.test(container) && stream.has_b_frames) return null
   const bits = depth(stream)
+  if (bits === 9) return null // Chromium takes 9 bits for 10, which makes the picture dark and green.
   const level = number(stream.level)
   const profile = stream.profile || ''
   let codec = null
@@ -84,6 +87,24 @@ export function mimeOf (stream, container = '') {
     codec = `av01.${kind}.${String(level >= 0 ? level : guessLevel(stream, AV1_LEVELS)).padStart(2, '0')}M.${String(bits).padStart(2, '0')}`
   }
   return codec && `video/mp4; codecs="${codec}"`
+}
+
+const said = value => value && !/^(unknown|unspecified|reserved|vlog|vgamut)$/.test(value) ? value : null // Cameras' own kinds mean nothing to Chromium.
+
+/** Which colours the numbers in a picture stand for, by FFmpeg's names. Small
+ *  films have older colours than large ones, and many say only half of it or
+ *  nothing. Chromium then takes them for HD, so the gaps are filled here, by the
+ *  same rules as mpv. Null for a Dolby Vision film that doesn't say. */
+function coloursOf (stream) {
+  const [matrix, primaries, transfer] = [stream.color_space, stream.color_primaries, stream.color_transfer].map(said)
+  if (hdrOf(stream) === 'Dolby Vision' && !(matrix && primaries && transfer)) return null
+  const { width, height } = stream
+  const large = width >= 1280 || height > 576
+  const rgb = matrix === 'gbr' || /^(gbr|pal8|mono|[0ax]?2?(rgb|bgr))/.test(stream.pix_fmt || '')
+  const wide = /^(smpte2084|arib-std-b67)$/.test(transfer)
+  const kind = rgb ? 'gbr' : matrix ?? (wide ? 'bt2020nc' : large ? 'bt709' : 'smpte170m')
+  const nearest = /^bt2020/.test(kind) ? 'bt2020' : large || /^(bt709|gbr)$/.test(kind) ? 'bt709' : { 576: 'bt470bg', 480: 'smpte170m', 486: 'smpte170m' }[height] ?? 'bt709'
+  return { matrix: kind, primaries: primaries ?? nearest, transfer: transfer ?? 'bt709', range: stream.color_range === 'pc' ? 'pc' : 'tv' }
 }
 
 function hdrOf (stream) {
@@ -117,6 +138,7 @@ function videoOf (stream, container, duration) {
     rotation,
     hdr: hdrOf(stream),
     hlg: stream.color_transfer === 'arib-std-b67',
+    colours: coloursOf(stream),
     dolbyOnly: Boolean(stream.side_data_list?.some(data => /DOVI/.test(data.side_data_type) && data.dv_bl_signal_compatibility_id === 0)), // Has no ordinary colours in it.
     interlaced: ['tt', 'bb', 'tb', 'bt'].includes(stream.field_order),
     bits: depth(stream),
@@ -157,9 +179,13 @@ export function describe (info, file) {
   const duration = Math.max(0, number(format.duration) || Math.max(0, ...streams.map(stream => number(stream.duration))))
   const cover = streams.find(stream => stream.codec_type === 'video' && stream.disposition?.attached_pic)
   const videos = streams.filter(stream => stream.codec_type === 'video' && stream !== cover && !stream.disposition?.attached_pic && !stream.disposition?.still_image && stream.width > 0 && stream.height > 0 && stream.codec_name).slice(0, MOST_TRACKS)
-  const audios = streams.filter(stream => stream.codec_type === 'audio' && stream.codec_name && number(stream.channels) > 0).slice(0, MOST_TRACKS)
+  const sounds = streams.filter(stream => stream.codec_type === 'audio' && stream.codec_name)
+  const known = sounds.filter(stream => number(stream.channels) > 0)
+  // FFprobe can't tell how many channels some sound has. Next to a picture it is
+  // kept, so that a film which stays silent doesn't do so without a word.
+  const audios = (known.length || !videos.length ? known : sounds).slice(0, MOST_TRACKS)
   if (!videos.length && !audios.length) return null
-  const start = number(format.start_time)
+  const start = container === 'm4v' ? 0 : number(format.start_time) // Raw MPEG-4 has no clock, and FFprobe makes one up.
   const tags = { ...streams.find(stream => stream.codec_type === 'audio')?.tags, ...format.tags } // Ogg keeps them on the sound itself.
   return {
     name: path.basename(file, path.extname(file)) || path.basename(file),
