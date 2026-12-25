@@ -21,7 +21,15 @@ try() {
   pkill -f 'MacOS/(Electron|Undertow)' || true
   sleep 3
 }
-try stock-sound open -n node_modules/electron/dist/Electron.app --args "$PWD/.github/probe/probe.cjs" sound
-try renamed-sound open -n /tmp/Renamed.app --args "$PWD/.github/probe/probe.cjs" sound
-try undertow-film open -a /Applications/Undertow.app ~/films/film.mp4
-cat /tmp/probe.txt
+node .github/probe/apps.mjs
+if [ "$(uname -m)" = x86_64 ]; then
+  open -a /Applications/Undertow.app ~/films/film.mp4 --args --remote-debugging-port=9333
+  sleep 15
+  screencapture -x pictures/asked.png
+  osascript -e 'tell application "System Events" to get {name, name of every button of every window} of every process whose name is "UserNotificationCenter"'
+  osascript -e 'tell application "System Events" to click (first button of window 1 of process "UserNotificationCenter" whose name starts with "Don")'
+  sleep 6
+  screencapture -x pictures/refused.png
+  sleep 3
+  screencapture -x pictures/refused-later.png
+fi
