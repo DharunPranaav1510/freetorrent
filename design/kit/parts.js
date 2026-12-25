@@ -27,6 +27,7 @@ export const PARTS = [
       part('SmallButton', 'Small', 'In a bar with other small things.', () => button('Pause all', { class: 'small' })),
       part('DisabledButton', 'Not yet possible', 'When something is missing. If the reason isn’t obvious, say it nearby.', () => button('Continue', { class: 'main', disabled: true })),
       part('IconButton', 'Icon button', 'For actions people repeat. Always has a title and a label for VoiceOver.', () => [
+        h('button', { type: 'button', class: 'tool', title: 'Play in Undertow', 'aria-label': 'Play in Undertow' }, icon('film')),
         h('button', { type: 'button', class: 'tool', title: 'Pause', 'aria-label': 'Pause' }, icon('pause')),
         h('button', { type: 'button', class: 'tool remove', title: 'Remove', 'aria-label': 'Remove' }, icon('remove'))
       ]),
@@ -75,18 +76,18 @@ export const PARTS = [
         ])
       })),
       part('Message', 'Small message', 'Good news that needs no answer. Never an error, because it goes away.', () => button('Show a message', {
-        onclick: () => toast('tick', 'debian-13-netinst.iso has finished', { label: 'Show', run: () => {} })
+        onclick: () => toast('tick', 'Finished: debian-13-netinst.iso', { label: 'Show', run: () => {} })
       })),
       part('Mark', 'Mark', 'A round mark says what something is doing. Colour and icon change together.', () => [
-        h('span', { class: 'mark', style: 'background: var(--peach); color: var(--orange)' }, icon('down', 16, 1.9)),
-        h('span', { class: 'mark', style: 'background: var(--good-tint); color: var(--good)' }, icon('tick', 16, 1.9)),
-        h('span', { class: 'mark', style: 'background: var(--wait-tint); color: var(--wait)' }, icon('look', 16, 1.9)),
-        h('span', { class: 'mark', style: 'background: var(--bad-tint); color: var(--bad)' }, icon('warn', 16, 1.9)),
-        h('span', { class: 'mark' }, icon('pause', 16, 1.9))
+        h('span', { class: 'mark', style: 'background: var(--peach); color: var(--orange)' }, icon('down')),
+        h('span', { class: 'mark', style: 'background: var(--good-tint); color: var(--good)' }, icon('tick')),
+        h('span', { class: 'mark', style: 'background: var(--wait-tint); color: var(--wait)' }, icon('look')),
+        h('span', { class: 'mark', style: 'background: var(--bad-tint); color: var(--bad)' }, icon('warn')),
+        h('span', { class: 'mark' }, icon('pause'))
       ]),
-      part('Speed', 'Speed', 'Orange down, grey up, dark numbers. Hidden at 1 KB/s or less.', () => [
-        h('span', { class: 'speed down' }, icon('down', 12, 2.2), '18.4 MB/s'),
-        h('span', { class: 'speed up' }, icon('up', 12, 2.2), '1.2 MB/s')
+      part('Speed', 'Speed', 'Orange down, grey up, dark numbers. Hidden at 1 KB/s or less. Its place stays the same width, so nothing beside it moves.', () => [
+        h('span', { class: 'speed down' }, icon('down', 12), '18.4 MB/s'),
+        h('span', { class: 'speed up' }, icon('up', 12), '1.2 MB/s')
       ])
     ]
   }

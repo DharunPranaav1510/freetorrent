@@ -12,13 +12,14 @@ const map = part => Array.from({ length: 96 }, (_, i) => i > 84 ? 'x' : i < part
 
 function row (id, name, status, size, part, more = {}) {
   const finished = part === 1
-  return { id, name, status, size, have: Math.round(size * part), map: finished ? '9'.repeat(96) : map(part), finished, uploaded: 0, goal: size, down: 0, up: 0, left: null, held: null, cloud: false, swarm: null, error: null, ...more }
+  return { id, name, status, size, have: Math.round(size * part), map: finished ? '9'.repeat(96) : map(part), finished, uploaded: 0, goal: size, down: 0, up: 0, left: null, held: null, plays: false, cloud: false, swarm: null, error: null, ...more }
 }
 
 const LIST = [
   row('a', 'ubuntu-26.04-desktop-arm64.iso', 'downloading', 5.9 * GB, 0.64, { down: 18.4 * MB, up: 1.2 * MB, left: 116, swarm: swarm(42, 7) }),
   row('b', 'OpenStreetMap India extract', 'looking', 1.4 * GB, 0.08),
   row('c', 'debian-13-netinst.iso', 'sharing', 737 * MB, 1, { up: 2.6 * MB, uploaded: 412 * MB, swarm: swarm(0, 5) }),
+  row('j', 'The Long Way Home, 2026', 'done', 2.1 * GB, 1, { uploaded: 2.1 * GB, plays: true }),
   row('d', 'Blender open movies', 'paused', 12.3 * GB, 0.31),
   row('e', 'magnet link, 3f2a91c0', 'finding', 0, 0, { map: '0'.repeat(96) }),
   row('f', 'fedora-workstation-live.iso', 'queued', 2.6 * GB, 0),

@@ -1,6 +1,6 @@
 // Writes the design system as plain files, for the Design System page on claude.ai.
 // Run it with: node design/kit/export.js <folder>
-// Everything comes from theme.css, app.css, kit.js and parts.js, so nothing is
+// Everything comes from the app's own styles and scripts, and parts.js, so nothing is
 // written down twice.
 
 import fs from 'node:fs/promises'
@@ -18,7 +18,7 @@ const write = async (file, text) => {
   await fs.writeFile(path.join(out, file), text)
 }
 
-const [theme, app, kit, badge, guide] = await Promise.all(['src/ui/theme.css', 'src/ui/app.css', 'src/ui/kit.js', 'src/ui/icon.svg', 'DESIGN.md'].map(read))
+const [theme, app, kit, badge, guide, wave, player, icons] = await Promise.all(['src/ui/theme.css', 'src/ui/app.css', 'src/ui/kit.js', 'src/ui/icon.svg', 'DESIGN.md', 'src/ui/wave.js', 'src/player/ui/player.css', 'src/player/ui/icons.js'].map(read))
 const block = selector => theme.match(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')} \\{([\\s\\S]*?)\\n\\}\\n`))[0]
 const values = text => new Map([...text.replace(/\/\*.*?\*\//g, '').matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]))
 const light = values(block(':root'))
@@ -28,9 +28,15 @@ const dark = values(block('.dark'))
 // Names and values
 
 const from = (...groups) => TOKENS.filter(({ group }) => groups.includes(group)).flatMap(({ tokens }) => tokens).map(([name, usage]) => [name.slice(2), usage])
-const both = ([name, usage]) => ({ name, value: { light: light.get(name), dark: dark.get(name) }, usage })
-const one = ([name, usage]) => ({ name, value: light.get(name), usage })
-const style = (name, weight, lineHeight, letterSpacing, sample) => ({ name: `text-${name}`, fontSize: light.get(`size-${name}`), lineHeight, fontWeight: weight, letterSpacing, sample, usage: from('Lettering').find(([key]) => key === `size-${name}`)[1] })
+/** A name that only points to another one, such as --gap to --s2, gets that one's value. */
+const solid = (map, name) => {
+  const value = map.get(name) ?? light.get(name)
+  const [, other] = value.match(/^var\(--([\w-]+)\)$/) ?? []
+  return other ? solid(map, other) : value
+}
+const both = ([name, usage]) => ({ name, value: { light: solid(light, name), dark: solid(dark, name) }, usage })
+const one = ([name, usage]) => ({ name, value: solid(light, name), usage })
+const style = (name, weight, lineHeight, letterSpacing, sample) => ({ name: `text-${name}`, fontSize: solid(light, `size-${name}`), lineHeight, fontWeight: weight, letterSpacing, sample, usage: from('Lettering').find(([key]) => key === `size-${name}`)[1] })
 const tokens = {
   name: 'Undertow',
   version: 1,
@@ -43,7 +49,7 @@ const tokens = {
       family: 'system',
       styles: [
         style('hero', 700, '26px', '-0.02em', 'Nothing downloading'),
-        style('title', 700, '21px', '-0.015em', 'Add a torrent'),
+        style('title', 700, '20px', '-0.02em', 'Add a torrent'),
         style('app', 700, '20px', '-0.02em', 'Undertow'),
         style('body', 400, '18px', '-0.005em', 'debian-13-netinst.iso'),
         style('small', 400, '16px', '-0.005em', 'Downloading, 2 min left, from 42 seeders')
@@ -80,18 +86,18 @@ const STILL = {
   h('div', { class: 'dialog-body' }, h('img', { class: 'badge', src: BADGE, alt: '' }), h('h2', {}, 'Remove from the list?'), h('p', { class: 'sub' }, 'debian-13-netinst.iso'),
     h('div', { class: 'stack' }, button('Keep files', { class: 'main' }), button('Move files to Trash', { class: 'danger' }), button('Cancel'))))`,
   Menu: `h('div', { class: 'menu', style: 'position: static' }, h('button', { type: 'button' }, icon('pause'), 'Pause'), h('button', { type: 'button', class: 'is-hover' }, icon('folder'), 'Show in Finder'), h('button', { type: 'button' }, icon('link'), 'Copy magnet link'), h('hr'), h('button', { type: 'button' }, icon('remove'), 'Remove'))`,
-  Message: `h('div', { class: 'toast' }, h('span', { class: 'mark' }, icon('tick', 13, 2)), h('span', { class: 'cut' }, 'debian-13-netinst.iso has finished'), h('button', { type: 'button', class: 'link' }, 'Show'))`
+  Message: `h('div', { class: 'toast' }, h('span', { class: 'mark' }, icon('tick', 12)), h('span', { class: 'cut' }, 'Finished: debian-13-netinst.iso'), h('button', { type: 'button', class: 'link' }, 'Show'))`
 }
 const HEIGHTS = { Dialog: 210, Alert: 290, Menu: 150, SettingsGroup: 170, WrongField: 110, Field: 90, Message: 70, Warning: 70 }
 
 const row = (state, glyph, name, width, words, amount, speeds = '') => `h('li', { class: 'row', 'data-status': '${state}', style: 'list-style: none' },
-  h('span', { class: 'mark' }, icon('${glyph}', 16, 1.9)),
+  h('span', { class: 'mark' }, icon('${glyph}')),
   h('div', {},
-    h('div', { class: 'head' }, h('button', { type: 'button', class: 'name' }, icon('arrow', 12, 1.9), h('span', { class: 'cut' }, '${name}')),
+    h('div', { class: 'head' }, h('button', { type: 'button', class: 'name' }, icon('arrow', 12), h('span', { class: 'cut' }, '${name}')),
       h('div', { class: 'tools' }, ${['pause', 'folder', 'remove'].map(name => `h('button', { type: 'button', class: 'tool', 'aria-label': '${name}' }, icon('${state === 'paused' && name === 'pause' ? 'play' : name}'))`).join(', ')})),
     h('div', { class: 'bar' }, h('i', { style: 'width: ${width}%' })),
     h('div', { class: 'foot' }, h('span', { class: 'cut' }, '${words}'), h('span', { class: 'numbers' }, h('span', {}, '${amount}')${speeds}))))`
-const speed = (way, amount) => `, h('span', { class: 'speed ${way}' }, icon('${way}', 11, 2.2), '${amount}')`
+const speed = (way, amount) => `, h('span', { class: 'speed ${way}' }, icon('${way}', 12), '${amount}')`
 const TORRENTS = {
   id: 'TorrentRow',
   group: 'Torrents',
@@ -107,7 +113,41 @@ ${[
 ]`
 }
 
-const all = [TORRENTS, ...PARTS.flatMap(({ title, parts }) => parts.map(({ id, when, make }) => ({
+const WATER = {
+  id: 'Water',
+  group: 'Water',
+  height: 250,
+  when: 'Undertow’s own shape, alive. It fills the empty window and nothing else. Point at it, click it, or pull it up and let go. From the keyboard, press Space or the arrow keys. The app makes it with `startWave(canvas)` from `src/ui/wave.js`.',
+  code: `h('canvas', { id: 'water', tabIndex: 0, role: 'button', 'aria-label': 'Water to play with', style: 'width: 100%; height: 220px; padding: 8px; touch-action: none' })`,
+  after: "window.Undertow.startWave(document.getElementById('water'))"
+}
+
+// The player has a stylesheet of its own that sets names again, so only its own preview loads it.
+const drawn = icons.match(/Object\.assign\(ICONS, (\{[\s\S]*?\n\})\)/)[1]
+const round = (glyph, more = '', pixels = 18) => `h('button', { type: 'button', class: 'key ${more}', 'aria-label': '${glyph}' }, glass('${glyph}', ${pixels}))`
+const slide = (kind, to) => `h('input', { type: 'range', class: 'range ${kind}', 'aria-label': '${kind || 'time'}', value: ${to}, style: '--to: ${to}%${kind ? '' : '; flex: 1'}' })`
+const PLAYER = {
+  id: 'PlayerControls',
+  group: 'Player',
+  height: 150,
+  when: 'What floats over a film: one glass bar, round buttons, one filled button. Always in the dark theme. `--tint` and its family follow the picture, here a green one. The buttons are made by `key` and the sliders by `range` in `src/player/ui/controls.js`. In the app the time line is `makeSeek`, with a gap between chapters.',
+  before: `<style>
+.theatre { ${[...dark].map(([name, value]) => `--${name}: ${value};`).join(' ')} }
+${player}
+body { height: auto; overflow: visible; }
+.sample { --tint: #8fbf6a; --tint-ink: #b5dc97; --tint-deep: #0c1a0a; --tint-soft: rgb(143 191 106 / 0.2); --on-tint: #0d1a08; position: static; height: auto; padding: 24px; border-radius: 10px; background: linear-gradient(#a9c987, #3f6e33); }
+</style>`,
+  code: `h('div', { class: 'theatre sample', style: 'width: 100%; color: var(--ink)' }, h('div', { class: 'dock glass', style: 'margin: auto' },
+  h('div', { class: 'dock-time' }, h('span', { class: 'time' }, '0:25:12'), ${slide('', 28)}, h('span', { class: 'time rest' }, '−1:04:47')),
+  h('div', { class: 'dock-keys' },
+    h('div', { class: 'side' }, ${round('sound')}, ${slide('volume', 50)}),
+    h('div', { class: 'middle' }, ${round('previous')}, ${round('pause', 'main-key', 20)}, ${round('next')}),
+    h('div', { class: 'side right' }, ${round('subtitles', 'on')}, ${round('tune')}, ${round('list')}, ${round('full')}))))`,
+  setup: `const drawn = ${drawn}
+const glass = (name, pixels) => { ICONS[name] ??= drawn[name]; return icon(name, pixels, 1.5) }`
+}
+
+const all = [TORRENTS, WATER, PLAYER, ...PARTS.flatMap(({ title, parts }) => parts.map(({ id, when, make }) => ({
   id,
   group: title,
   when,
@@ -115,14 +155,14 @@ const all = [TORRENTS, ...PARTS.flatMap(({ title, parts }) => parts.map(({ id, w
   shown: codeOf(make),
   code: STILL[id] || make.toString().replace(/^\(\) => /, '')
 })))]
-for (const { id, group, when, height, shown, code } of all) {
-  await write(`components/${id}/preview.html`, `<!-- @dsCard group="${group}" height=${height} -->
-<div id="here" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); max-width: ${id === 'TorrentRow' ? 760 : 460}px; padding: 14px"></div>
+for (const { id, group, when, height, shown, code, before = '', setup = '', after = '' } of all) {
+  await write(`components/${id}/preview.html`, `<!-- @dsCard group="${group}" height=${height} -->${before && `\n${before}`}
+<div id="here" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); max-width: ${id === 'TorrentRow' || id === 'Water' || id === 'PlayerControls' ? 760 : 460}px; padding: 14px"></div>
 <script>
 {
-const { ${offered.join(', ')} } = window.Undertow
+const { ${offered.join(', ')} } = window.Undertow${setup && `\n${setup}`}
 document.getElementById('here').append(...[${code}].flat())
-for (const el of document.getElementById('here').children) if (el.matches('.field, .group, .row, .notice')) el.style.cssText += 'flex: 1 1 100%; margin: 0; min-width: 0'
+for (const el of document.getElementById('here').children) if (el.matches('.field, .group, .row, .notice')) el.style.cssText += 'flex: 1 1 100%; margin: 0; min-width: 0'${after && `\n${after}`}
 }
 </script>
 `)
@@ -131,7 +171,11 @@ for (const el of document.getElementById('here').children) if (el.matches('.fiel
 await write('components/bundle.js', `/* @ds-bundle: ${JSON.stringify({ format: 4, namespace: 'Undertow', components: all.map(({ id }) => ({ name: id })) })} */
 window.Undertow = (() => {
 ${kit.replace(/^export const BADGE = .*$/m, `const BADGE = '${picture}'`).replace(/^export /gm, '')}
-return { ${offered.join(', ')} }
+const startWave = (() => {
+${wave.replace(/^import .*\n/gm, '').replace(/^export /gm, '')}
+return startWave
+})()
+return { ${offered.join(', ')}, startWave }
 })()
 `)
 
