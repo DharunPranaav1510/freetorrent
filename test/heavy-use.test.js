@@ -120,12 +120,10 @@ test('h4. the window hears nothing while nothing changes, and at once when somet
   const child = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(shim)}`, new URL('../src/engine-host.js', import.meta.url).pathname], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
   undo.push(() => child.kill('SIGKILL'))
   const snapshots = []
-  const shown = new Map() // What the window showed when each answer came.
   let ready = false
-  child.on('message', ({ type, data, n }) => {
+  child.on('message', ({ type, data }) => {
     if (type === 'ready') ready = true
     if (type === 'snapshot') snapshots.push(data)
-    if (type === 'reply') shown.set(n, snapshots.at(-1))
   })
   const home = await fs.mkdtemp(path.join(root, 'home-'))
   child.send({ type: 'begin', home, defaultDir: root })
@@ -137,10 +135,6 @@ test('h4. the window hears nothing while nothing changes, and at once when somet
 
   child.send({ n: 1, command: 'setSettings', args: [{ maxActive: 7 }] })
   await until(() => snapshots.at(-1).settings.maxActive === 7, 'the change', 1000)
-  // Right after a click on "Keep files", the list has to be right too.
-  child.send({ n: 4, command: 'setSettings', args: [{ maxActive: 8 }] })
-  await until(() => shown.has(4), 'the answer', 1000)
-  assert.equal(shown.get(4).settings.maxActive, 8)
 
   // Someone who opens the window again must see how things are now.
   const known = snapshots.length

@@ -309,7 +309,10 @@ class App {
   link (url) { return this.main(url => { electron.app.emit('open-url', { preventDefault () {} }, url) }, url) }
   file (...files) { return this.main(files => { for (const file of files) electron.app.emit('open-file', { preventDefault () {} }, file) }, files) }
 
-  rows () {
+  /** The list as it is seen. A new line has no words before the next picture is
+   *  drawn, because lines out of sight aren't laid out. A hidden window draws none. */
+  async rows () {
+    await this.page.run('() => Promise.race([new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))), new Promise(done => setTimeout(done, 300))])')
     return this.page.run(`() => [...document.querySelectorAll('#list .row:not(.leaving)')].filter(el => el.checkVisibility()).map(el => ({
       id: el.dataset.id, name: el.querySelector('.name').innerText, status: el.dataset.status, text: el.innerText.replace(/\\s+/g, ' ').trim(),
       tools: [...el.querySelectorAll('.tool')].filter(tool => tool.checkVisibility()).map(tool => tool.title)
