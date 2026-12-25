@@ -1,0 +1,26 @@
+# Only for now: finds out why padding is slow on GitHub's Intel Macs with macOS 26.
+name: Probe padding
+on:
+  push:
+    branches: [claude/project-thread-5xp4vk]
+    paths: [.github/probe/**, .github/workflows/probe-padding.yml, src/repairs.js, src/engine.js]
+permissions:
+  contents: read
+concurrency:
+  group: sizes
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: node .github/probe/padding.mjs
+      - name: The same while other tests run
+        run: |
+          node --test test/reliability.test.js test/engine.test.js > /dev/null 2>&1 &
+          sleep 3
+          node .github/probe/padding.mjs
