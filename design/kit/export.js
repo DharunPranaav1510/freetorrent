@@ -6,6 +6,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { LOGO } from '../../src/ui/kit.js'
 import { codeOf, PARTS } from './parts.js'
 import { TOKENS } from './tokens.js'
 
@@ -184,14 +185,16 @@ return { ${offered.join(', ')}, startWave }
 
 await write('README.md', guide.replace(/^# .*\n+/, ''))
 
-const cells = [0.42, 0.55, 0.66, 0.8, 0.92, 0.97, 0.9, 0.76, 0.6, 0.47, 0.42, 0.5]
 const high = 288
+const size = 240 / 616 // The U is 616 high in kit.js.
+const place = `translate(${(192 - 512 * size).toFixed(2)} ${(high / 2 - 498 * size).toFixed(2)}) scale(${size.toFixed(4)})`
+const [, sea] = badge.match(/ d="([^"]+)" fill="url\(#water\)"/)
 await write('components/Cover/preview.html', `<!-- @dsCard height=${high} -->
 <style>
   body { margin: 0; }
   .cover { position: relative; width: 960px; height: ${high}px; background: var(--white); overflow: hidden; }
   .cover svg { position: absolute; left: 480px; top: 0; }
-  .cover .field-block { fill: var(--orange); } .cover .cell { fill: var(--on-orange); } .cover .rest { fill: var(--orange-hover); }
+  .cover .field-block { fill: var(--orange); } .cover .cell { fill: var(--knob); } .cover .deep { fill: var(--orange-hover); }
   .cover .pale { fill: var(--peach); } .cover .ink { fill: var(--ink); } .cover .good { fill: var(--good); }
   .cover h1 { position: absolute; left: 32px; bottom: 58px; font-size: 88px; line-height: 0.95; font-weight: 700; letter-spacing: -0.045em; color: var(--ink); }
   .cover p { position: absolute; left: 36px; bottom: 28px; font-size: 14px; color: var(--soft); }
@@ -199,14 +202,15 @@ await write('components/Cover/preview.html', `<!-- @dsCard height=${high} -->
 <div class="cover">
   <!-- blocks: --orange 384 wide, --peach, --ink and --good down the right edge
        arrangement: one slab of water with three small satellites, bleeding off the edges
-       pattern: a literal motif, the wave of upright cells from the icon and the piece map
-       scales: cells are pills, 20 wide on a step of 32 (4 x --gap) -->
+       pattern: one oversized letter, the U of the logo, and the wave that cuts it, across the slab
+       scales: the slab is 48 x --gap wide, the U stands 3 x --gap from its top and bottom -->
   <svg width="480" height="${high}" viewBox="0 0 480 ${high}" aria-hidden="true">
     <rect class="field-block" width="384" height="${high}"/>
+    <path class="deep" transform="${place}" d="${sea}"/>
+    <path class="cell" transform="${place}" d="${LOGO.join('')}"/>
     <rect class="pale" x="384" width="96" height="144"/>
     <rect class="ink" x="384" y="144" width="96" height="96"/>
     <rect class="good" x="384" y="240" width="96" height="48"/>
-    ${cells.map((level, i) => `<rect class="rest" x="${i * 32 + 6}" y="24" width="20" height="240" rx="10"/><rect class="cell" x="${i * 32 + 6}" y="${Math.round(264 - 240 * level)}" width="20" height="${Math.round(240 * level)}" rx="10"/>`).join('\n    ')}
   </svg>
   <h1>Undertow</h1>
   <p>Bright, calm and compact.</p>

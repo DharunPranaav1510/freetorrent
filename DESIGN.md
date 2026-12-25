@@ -28,7 +28,7 @@ A **U that stands half under water**, cut in two by the wave that runs through i
 - **The icon** is the U in white on orange, with the wave going on to both sides and deeper orange below it. It stands for the app: in the Dock, in Finder and in alerts. Its shape is Apple's for Mac icons. In the smallest sizes the U is a little larger, so it stays readable.
 - **The sign with the name** is the U in orange beside "Undertow", at the start of a window's top bar, once. The player shows it only while nothing is playing.
 - Always orange, or white on orange. Don't outline, tilt or stretch it, and don't add a shadow. At least 16 px high, with half its width free around it.
-- `LOGO` in `kit.js` is the original. After a change, `npx electron design/brand/make.js` draws every icon file again. `assets/icon.icns` goes into the app. `design/brand/Undertow.icon` has the same picture in layers, for Apple's Icon Composer.
+- `LOGO` in `kit.js` is the original. After a change, `npx electron design/brand/make.js` draws every icon file again. `assets/icon.icns` goes into the app. `design/brand/Undertow.icon` has the same picture in layers, for Apple's Icon Composer. `design/brand/sign.svg` and `sign-white.svg` are for anything outside the app, such as a web page.
 
 The **wave of upright cells** is Undertow's own pattern: the piece map and the empty windows use it. Use it for Undertow itself, not as decoration on other things.
 

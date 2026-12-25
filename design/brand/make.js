@@ -3,7 +3,8 @@
 // It writes:
 //   assets/icon.svg, src/ui/icon.svg   the icon, for looking at and for dialogs
 //   assets/icon.icns                   the icon that goes into the app
-//   design/brand/Undertow.icon         the same in layers, for Apple's Icon Composer (macOS 26 and newer).
+//   design/brand/sign*.svg             the sign alone, in orange and in white, for use outside the app
+//   design/brand/Undertow.icon         the icon in layers, for Apple's Icon Composer (macOS 26 and newer).
 //                                      Not in assets/: the packager would find it there, and then needs Xcode.
 
 import { app, BrowserWindow } from 'electron'
@@ -39,6 +40,7 @@ const FULL = move(1)
 const drawn = place => svg(`<defs>${air}${water}${foam}<filter id="depth" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#a83200" flood-opacity="0.32"/></filter><clipPath id="tile"><path d="${TILE}"/></clipPath></defs>
 <g clip-path="url(#tile)"><path d="M100 100h824v824H100z" fill="url(#air)"/><path ${place} d="${SEA}" fill="url(#water)"/></g>
 <g ${place} filter="url(#depth)"><path d="${LOGO[0]}" fill="#ffffff"/><path d="${LOGO[1]}" fill="url(#foam)"/></g>`)
+const sign = colour => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="246 190 532 616" width="532" height="616" fill="${colour}">${LOGO.map(part => `<path d="${part}"/>`).join('')}</svg>\n`
 const icon = drawn(ROOMY)
 const small = drawn(FULL)
 
@@ -100,6 +102,8 @@ app.whenReady().then(async () => {
   await Promise.all([
     write('assets/icon.svg', icon),
     write('src/ui/icon.svg', icon),
+    write('design/brand/sign.svg', sign(WATER[0])),
+    write('design/brand/sign-white.svg', sign('#ffffff')),
     write('design/brand/Undertow.icon/icon.json', `${JSON.stringify(layered, null, 2)}\n`),
     write('design/brand/Undertow.icon/Assets/sea.svg', whole(`<defs>${water}</defs><path d="${SEA}" fill="url(#water)"/>`)),
     write('design/brand/Undertow.icon/Assets/u-top.svg', whole(`<path d="${LOGO[0]}" fill="#ffffff"/>`)),
