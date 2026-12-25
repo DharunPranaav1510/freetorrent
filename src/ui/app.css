@@ -47,6 +47,8 @@
   border-radius: var(--r-list);
   transition: background var(--quick);
 }
+/* Rows that are scrolled out of sight aren't laid out or drawn. */
+.row:not(.folding) { content-visibility: auto; contain-intrinsic-size: auto 72px; overflow-clip-margin: 4px; }
 .row + .row::before { content: ""; position: absolute; top: 0; left: 52px; right: var(--s2); border-top: 1px solid var(--line); }
 .row:hover, .row.is-hover { background: var(--mist); }
 .row:not(.open):hover::before, .row:not(.open):hover + .row::before, .row.is-hover::before, .row.is-hover + .row::before { border-color: transparent; }
@@ -59,6 +61,7 @@
 .row[data-status="looking"] .mark, .row[data-status="finding"] .mark { background: var(--wait-tint); color: var(--wait); }
 .row[data-status="error"] .mark, .row[data-status="away"] .mark { background: var(--bad-tint); color: var(--bad); }
 .row[data-status="looking"] .mark svg, .row[data-status="finding"] .mark svg { animation: search 1.8s ease-in-out infinite; }
+.resting .row .mark svg { animation-play-state: paused; }
 @keyframes search { 50% { transform: translate(1.5px, -1.5px) rotate(12deg); opacity: 0.7; } }
 
 .head { display: flex; align-items: center; gap: var(--s2); height: var(--h-small); }
@@ -68,11 +71,16 @@
 .row.open .name svg { color: var(--orange); transform: rotate(90deg); }
 .tools { display: flex; margin: 0 -5px 0 auto; } /* The drawings line up, not the squares around them. */
 
-.bar { height: 4px; margin: var(--s1) 0 var(--s2); border-radius: var(--pill); background: var(--track); overflow: hidden; }
-.bar i { position: relative; display: block; height: 100%; border-radius: var(--pill); background: var(--orange); overflow: hidden; transition: width 300ms linear, background var(--change); }
-/* A soft light runs along the bar while data is arriving. */
-.row[data-status="downloading"] .bar i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: max(100%, 90px); background: linear-gradient(90deg, transparent, var(--shine), transparent) no-repeat 0 0 / 90px 100%; animation: shine 2.4s ease-in-out infinite; }
-@keyframes shine { from { transform: translateX(-90px); } 70%, to { transform: translateX(100%); } }
+.bar { container-type: inline-size; height: 4px; margin: var(--s1) 0 var(--s2); border-radius: var(--pill); background: var(--track); overflow: hidden; }
+/* Always as long as the bar, and slid in from the left as far as it is full. The
+   graphics chip can do that by itself, while a new width means a new layout for
+   every picture. That needs lengths, so it counts in cqw, the width of the bar. */
+.bar i { --empty: calc((1 - var(--level, 0)) * 100cqw); position: relative; display: block; height: 100%; border-radius: var(--pill); background: var(--orange); overflow: hidden; transform: translateX(calc(-1 * var(--empty))); transition: transform 300ms linear, background var(--change); }
+/* A soft light runs along the full part while data is arriving. */
+.row[data-status="downloading"] .bar i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 90px; background: linear-gradient(90deg, transparent, var(--shine), transparent); animation: shine 2.4s ease-in-out infinite; transition: opacity var(--change); }
+@keyframes shine { from { transform: translateX(calc(var(--empty) - 90px)); } 70%, to { transform: translateX(100cqw); } }
+.resting .bar i { transition: background var(--change); }
+.resting .bar i::after { opacity: 0; animation-play-state: paused; }
 .row[data-status="sharing"] .bar i { background: var(--good); }
 .row[data-status="paused"] .bar i, .row[data-status="queued"] .bar i { background: var(--still); }
 .row[data-status="checking"] .bar i, .row[data-status="looking"] .bar i { background: var(--orange-soft); }
@@ -99,6 +107,7 @@
 .files { margin-top: var(--s3); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .speed-box:not([hidden]) + div .files { margin-top: 0; border-top: 0; } /* The graph's own line is enough. */
 .file { display: flex; align-items: center; gap: var(--s3); min-height: 30px; }
+.file { content-visibility: auto; contain-intrinsic-size: auto 31px; }
 .file + .file { border-top: 1px solid var(--line); }
 .file.all { font-weight: 600; }
 .file.all ~ .file { margin-left: var(--indent); }

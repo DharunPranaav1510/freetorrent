@@ -38,7 +38,8 @@ export function timeLeft (seconds) {
 }
 
 /** 1204 becomes "1,204". */
-export const count = n => n.toLocaleString('en-US')
+const inThousands = new Intl.NumberFormat('en-US') // Made once, because making it is slow.
+export const count = n => inThousands.format(n)
 
 const many = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`
 const people = swarm => [
