@@ -1,6 +1,6 @@
 # What is left
 
-For whoever works on Undertow next, a person or an AI. Written on 25 December 2026, with pull requests 9 to 12 in it. Read `CLAUDE.md`, `DESIGN.md` and `README.md` first, then this. Delete a line here when it is done.
+For whoever works on Undertow next, a person or an AI. Written on 25 December 2026, with pull requests 9 to 14 in it. No pull request is open. Read `CLAUDE.md`, `DESIGN.md` and `README.md` first, then this. Delete a line here when it is done.
 
 ## Rules that aren't written elsewhere
 
@@ -13,32 +13,33 @@ For whoever works on Undertow next, a person or an AI. Written on 25 December 20
 
 ## How to test
 
-- `npm ci`, `node scripts/get-ffmpeg.js`, `npm test`. On Linux, run it as an ordinary user, not root, with FFmpeg 9 in `vendor/ffmpeg/linux-x64` (`ffmpeg` and `ffprobe`). With FFmpeg 6 one test of rare colour names fails, because that version doesn't know them. All 229 tests passed there, in about a minute.
-- `node --test --test-concurrency=3 test/app/*.test.js` uses the whole app with real clicks and keys. All 45 parts passed on Linux and on GitHub's Intel Mac.
-- `npx electron test/media/play.js` plays 53 kinds of films and songs. All were fine on GitHub's Macs, Intel and Apple Silicon.
+- `npm ci`, `node scripts/get-ffmpeg.js`, `npm test`. On Linux, run it as an ordinary user, not root, with FFmpeg 9 in `vendor/ffmpeg/linux-x64` (`ffmpeg` and `ffprobe`). With FFmpeg 6 one test of rare colour names fails, because that version doesn't know them. Otherwise all 229 pass there, in about a minute.
+- `node --test --test-concurrency=3 test/app/*.test.js` uses the whole app with real clicks and keys. All 45 parts passed on Linux and on GitHub's Intel Mac (run [51801311095](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51801311095)).
+- `npx electron test/media/play.js` plays 53 kinds of films and songs. All were fine on GitHub's Macs, Intel and Apple Silicon (run [51797454922](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51797454922)). In an earlier run `camera prores.mov` played at 0.82 times its speed on Apple Silicon, just under the limit of 0.85.
 - A push to `claude/project-thread-8geqyq` that changes the code starts `mac.yml`: it makes the `.dmg`, runs the tests on four Macs, and `test/mac/use-app.js` installs and uses the app on the same four. Pictures and the `.dmg` stay on the run's page for 7 days. A newer push cancels the run before it.
 - Only about five Macs run at once for the whole account, so a run can take 15 to 60 minutes. A job that GitHub cancels while it waits isn't a fault. Start it again.
 
 ## What GitHub's Macs have shown
 
-With pull requests 9 to 12, on 25 December 2026. `npm test` is from run [51745748075](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51745748075), before the last repair of the subtitles:
+The finished main version, 04c445d, on 25 December 2026, in run [51801311046](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51801311046):
 
 | Mac | `npm test` | `use-app.js` |
 | --- | --- | --- |
-| macOS 15, Apple Silicon | passed | passed at 75b9a67, see Actions for newer runs |
-| macOS 26, Apple Silicon | passed | passed in [51740840759](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51740840759) |
+| macOS 15, Apple Silicon | passed | passed |
+| macOS 26, Apple Silicon | not run, GitHub had no free Mac. Passed in [51745748075](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51745748075), before pull requests 13 and 14 | passed |
 | macOS 15, Intel | passed | passed |
-| macOS 26, Intel | passed | never got to its end, see below |
+| macOS 26, Intel | passed | stopped at the first download, see below |
 
-### macOS 26 with Intel: the first start can take minutes
+### macOS 26 with Intel: it can stand still for minutes
 
-`use-app.js` has never got to its end there. Undertow starts, but shows nothing for minutes. What is known:
+`use-app.js` has never got to its end there. Undertow waits for minutes, first before its question about moving, then at the first download. What is known:
 
-- The main thread waits in `-[ISIconManager _init]`, for an answer from macOS's icon service. AppKit asks it for an icon while it makes the "Move Undertow to Applications?" question, and again when the copy in Applications starts.
+- The main thread waits in `-[ISIconManager _init]`, for an answer from macOS's icon service. AppKit asks it for an icon while it makes the "Move Undertow to Applications?" question, and again when Undertow first shows something in the Dock.
 - Right after such a Mac has started, the icon service is slow for every app. A plain script that asked for Safari's icon waited 10, 13, 30, 53, 65 and 136 seconds on six different machines.
 - The question came after 87, 163 and 180 seconds on three machines, and not within 240 seconds on two others. The third one then answered nothing for ten more minutes after it had moved to Applications.
 - Two later tries got the question after 31 and 144 seconds. The copy in Applications then waited more than ten minutes both times, so that part never passed on this Mac.
-- In run [51793626097](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51793626097) the copy in Applications waited in `_updateIconImageFromOriginal`, called from `window.setProgressBar(-1)` in `src/main.js`. Electron takes the app's icon for the Dock on the first such call, even when there is no progress to show. Undertow no longer makes that call at the start. The question about moving still needs the icon.
+- In run [51793626097](https://github.com/DharunPranaav1510/freetorrent/actions/runs/51793626097) the copy in Applications waited in `_updateIconImageFromOriginal`, called from `window.setProgressBar(-1)` in `src/main.js`. Electron takes the app's icon for the Dock on the first such call, even when there is no progress to show. Undertow no longer makes that call at the start, and in both runs since then the copy in Applications opened and quit normally, for the first time.
+- That only moved the wait. In run 51801311046 the first download stopped in the same `_updateIconImageFromOriginal`, most likely from the first progress in the Dock (`setProgressBar` or `setBadge` in `src/main.js`). The window still showed "Nothing downloading" after five minutes. One thing to try: on such a Mac, wait with the progress in the Dock until macOS has the icon ready. The question about moving also still needs the icon.
 - It isn't the layered icon. A copy without `Assets.car` and `CFBundleIconName` took 321 seconds. Don't look there again.
 - From Applications, about five minutes after the machine started, Undertow opened a film there within seconds.
 
