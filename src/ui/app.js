@@ -368,7 +368,7 @@ function makeDetails (id, kept) {
   const facts = h('dl', { class: 'facts' }, seeders.el, leechers.el, uploaded.el, shared.el)
   const graph = h('canvas', { class: 'graph', 'aria-hidden': 'true' })
   const peak = h('span')
-  const speeds = h('div', { class: 'speed-box' }, h('p', {}, h('span', {}, 'Speed, last minute'), peak), graph)
+  const speeds = h('div', { class: 'speed-box', hidden: true }, h('p', {}, h('span', {}, 'Speed, last minute'), peak), graph)
   const place = h('div')
   const saved = h('p', { class: 'saved' })
   const el = h('div', { class: 'details' }, canvas, facts, speeds, place, saved)
@@ -409,10 +409,12 @@ function makeDetails (id, kept) {
       setText(saved, !open.files ? 'The files show here once the list arrives' : waits ? `${where}. ${waits}` : where)
       const past = history.get(id)
       const best = past ? Math.max(...past.down, ...past.up) : 0
-      speeds.hidden = best <= 1000
-      if (!speeds.hidden && plotted !== past.at) {
+      // It keeps its place from the start of a download, and once it is there.
+      // Otherwise the files below would move away from under the pointer.
+      if (best > 1000 || row.status === 'looking' || row.status === 'downloading') speeds.hidden = false
+      if (!speeds.hidden && past && plotted !== past.at) {
         plotted = past.at
-        setText(peak, `Fastest ${speed(best)}`)
+        setText(peak, best > 1000 ? `Fastest ${speed(best)}` : '')
         drawGraph(graph, past)
       }
       if (drawn !== row.map) {
