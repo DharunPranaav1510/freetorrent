@@ -1,3 +1,5 @@
+<img src="assets/icon.svg" width="112" alt="">
+
 # Undertow
 
 A calm torrent downloader for Mac. It opens magnet links and .torrent files, lets you choose files before anything downloads, and can pause, resume, queue and limit speed. It is for legal torrents, such as Linux images and open data. It has no torrent search, no catalogue and no ads.

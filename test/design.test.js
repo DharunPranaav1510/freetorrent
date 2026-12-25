@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { LOGO } from '../src/ui/kit.js'
 import { ALLOWED, PAIRS, TOKENS } from '../design/kit/tokens.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -96,4 +97,10 @@ test('DESIGN.md mentions everything kit.js offers', () => {
   for (const [, name] of read('src/ui/kit.js').matchAll(/^export (?:const|let|function) (\w+)/gm)) {
     assert.ok(guide.includes(`\`${name}`), `DESIGN.md doesn’t mention ${name}`)
   }
+})
+
+test('the icon files are drawn from the logo in kit.js', () => {
+  const icon = read('assets/icon.svg')
+  assert.equal(read('src/ui/icon.svg'), icon)
+  assert.ok(LOGO.every(part => icon.includes(part)), 'Run: npx electron design/brand/make.js')
 })
