@@ -94,7 +94,7 @@ export function status (row, home) {
       const who = to ? `Sharing with ${many(to, 'leecher')}` : 'Ready to share'
       return `${who}, sent back ${size(row.uploaded)}${row.goal ? ` of ${size(row.goal)}` : ''}`
     }
-    case 'paused': return 'Paused'
+    case 'paused': return row.finished ? 'Downloaded. Sharing is paused.' : 'Paused'
     case 'done': return row.held ? `Downloaded. ${HELD[row.held]}.` : 'Downloaded'
     case 'error': return row.error
     case 'kept': return `Saved in ${shortPath(row.dir, home)}`
@@ -117,13 +117,14 @@ export function barLevel (row) {
   return row.size ? Math.min(1, row.have / row.size) : 0
 }
 
-/** The filters above the list. Every torrent in it is in "All" and in one other.
+/** The filters above the list. Every torrent in it is in "All" and in one other. One
+ *  that has finished stays under "Finished" while its sharing is paused.
  *  "Downloaded" is a list of its own: removed torrents whose files are still here. */
 export const FILTERS = [
   { id: 'all', label: 'All', none: 'No torrents.', has: row => !row.kept },
   { id: 'downloading', label: 'Downloading', none: 'Nothing is downloading.', has: row => !row.kept && !row.finished && row.status !== 'paused' },
-  { id: 'finished', label: 'Finished', none: 'Nothing has finished yet.', has: row => !row.kept && row.finished && row.status !== 'paused' },
-  { id: 'paused', label: 'Paused', none: 'Nothing is paused.', has: row => row.status === 'paused' },
+  { id: 'finished', label: 'Finished', none: 'Nothing has finished yet.', has: row => !row.kept && row.finished },
+  { id: 'paused', label: 'Paused', none: 'Nothing is paused.', has: row => row.status === 'paused' && !row.finished },
   { id: 'kept', label: 'Downloaded', none: 'When you remove a torrent and keep its files, it moves here.', has: row => Boolean(row.kept) }
 ]
 
