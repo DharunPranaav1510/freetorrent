@@ -1,7 +1,7 @@
 // The kit page. Each part is made by the app's own kit.js, and the code shown
 // beside it is the code that made it.
 
-import { alertBox, button, h, icon, ICONS, pop, toast } from '../../src/ui/kit.js'
+import { alertBox, BADGE, button, h, icon, ICONS, logo, pop, toast } from '../../src/ui/kit.js'
 import { startWave } from '../../src/ui/wave.js'
 import { codeOf, PARTS } from './parts.js'
 import { TOKENS } from './tokens.js'
@@ -24,6 +24,19 @@ const showPart = ({ name, when, make }) => h('div', { class: 'part' },
 
 // ---------------------------------------------------------------------------
 
+section('logo', 'Logo', 'A U that a wave cuts in two: the part above the water stands still, the part below is pulled along. That is an undertow.',
+  h('div', { class: 'logos' },
+    h('div', {}, h('img', { src: BADGE, alt: 'The app icon', width: 132, height: 132 })),
+    h('div', {}, h('span', { class: 'brand big' }, logo(44), 'Undertow')),
+    h('div', { class: 'dark' }, h('span', { class: 'brand big' }, logo(44), 'Undertow'))),
+  h('ul', { class: 'rules' }, [
+    'The icon stands for the app: in the Dock, in Finder and in alerts. Don’t put it in a top bar.',
+    'The orange sign with the name stands at the start of a window’s top bar, once: h(\'h1\', { class: \'brand\' }, logo(), \'Undertow\').',
+    'Always orange, or white on orange. Never outlined, tilted, stretched or with a shadow.',
+    'Keep it at least 16 px high, with half its width free around it.',
+    'To change it, edit LOGO in kit.js and run npx electron design/brand/make.js. That draws every icon file again.'
+  ].map(text => h('li', {}, icon('tick'), h('span', {}, text)))))
+
 section('identity', 'Identity', 'Bright, calm and compact. A carefully made Mac app for everyone, not a tool for developers.',
   h('div', { class: 'share', role: 'img', 'aria-label': 'Mostly white, a little grey, a small strip of orange, and a sliver of green, yellow and red' },
     h('div', { class: 'white' }, 'White does most of the work'),
@@ -36,7 +49,7 @@ section('identity', 'Identity', 'Bright, calm and compact. A carefully made Mac 
     'Colour sits in shapes. Words stay dark or grey.',
     'Lines before boxes. Only things that float have a shadow.',
     'Compact rows, one line of facts each. More appears when you open one.',
-    'The wave of upright cells is Undertow’s own shape: the icon, the piece map and the empty window all use it.'
+    'The wave of upright cells is Undertow’s own pattern: the piece map and the empty windows use it.'
   ].map(text => h('li', {}, icon('tick'), h('span', {}, text)))))
 
 const LETTERS = [

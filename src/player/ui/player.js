@@ -2,7 +2,7 @@
 // dropped or opened, the menu, the media keys and the things it remembers.
 
 import './icons.js'
-import { alertBox, icon, showMenu, toast } from '/ui/kit.js'
+import { alertBox, icon, logo, showMenu, toast } from '/ui/kit.js'
 import { askTime, buildControls } from './controls.js'
 import { Deck, ask } from './deck.js'
 import { clock, titleOf } from './format-time.js'
@@ -12,6 +12,7 @@ import { recentChoices } from './playlist-view.js'
 import { buildEmpty, buildFilm, buildMusic } from './views.js'
 
 const $ = id => document.getElementById(id)
+$('brand').prepend(logo())
 
 const deck = new Deck({ video: $('video'), stage: $('stage'), glow: $('glow'), canvas: $('visual') })
 buildMusic(deck)

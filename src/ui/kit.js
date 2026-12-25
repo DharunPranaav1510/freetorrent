@@ -3,6 +3,12 @@
 
 export const BADGE = new URL('icon.svg', import.meta.url).href
 
+/** Undertow's sign: a U that a wave cuts in two. design/brand/make.js draws the app icon from it. */
+export const LOGO = [
+  'M246 397.1V276a86 86 0 0 1 172 0V491.8C389.3 485.7 360.7 470.1 332 451.6C303.3 433.1 274.7 412 246 397.1zM606 422.3V276a86 86 0 0 1 172 0V384.6C749.3 374.1 720.7 372.2 692 379.6C663.3 387 634.7 403.4 606 422.3z',
+  'M246 443.1V540a266 266 0 0 0 532 0V430.6C749.3 420.1 720.7 418.2 692 425.6C663.3 433 634.7 449.4 606 468.3V540a94 94 0 0 1 -188 0V537.8C389.3 531.7 360.7 516.1 332 497.6C303.3 479.1 274.7 458 246 443.1z'
+]
+
 export function h (tag, props = {}, ...children) {
   const el = document.createElement(tag)
   for (const [key, value] of Object.entries(props)) {
@@ -40,17 +46,23 @@ export const ICONS = {
   alert: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2M8 5v3.4M8 10.9v.1'
 }
 
-/** Lines are 1.5 px thick at every size, so icons look alike next to each other. */
-export function icon (name, pixels = 16, weight = 24 / pixels) {
+function drawing (attributes, paths) {
   const NS = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(NS, 'svg')
-  const line = document.createElementNS(NS, 'path')
-  const attributes = { viewBox: '0 0 16 16', width: pixels, height: pixels, fill: 'none', stroke: 'currentColor', 'stroke-width': weight, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }
-  for (const [key, value] of Object.entries(attributes)) svg.setAttribute(key, value)
-  line.setAttribute('d', ICONS[name])
-  svg.append(line)
+  for (const [key, value] of Object.entries({ ...attributes, 'aria-hidden': 'true' })) svg.setAttribute(key, value)
+  for (const d of paths) {
+    const path = document.createElementNS(NS, 'path')
+    path.setAttribute('d', d)
+    svg.append(path)
+  }
   return svg
 }
+
+/** Lines are 1.5 px thick at every size, so icons look alike next to each other. */
+export const icon = (name, pixels = 16, weight = 24 / pixels) => drawing({ viewBox: '0 0 16 16', width: pixels, height: pixels, fill: 'none', stroke: 'currentColor', 'stroke-width': weight, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [ICONS[name]])
+
+/** The sign alone, in orange. `pixels` is its height. In windows it always stands beside the name. */
+export const logo = (pixels = 20) => drawing({ class: 'logo', viewBox: '246 190 532 616', height: pixels, width: pixels * 532 / 616, fill: 'currentColor' }, LOGO)
 
 /** Plays a short animation, unless the Mac is set to reduce motion. Resolves when it ends. */
 export function play (el, frames, options) {

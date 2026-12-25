@@ -15,7 +15,7 @@
   -webkit-app-region: drag;
 }
 .toolbar button { -webkit-app-region: no-drag; }
-.toolbar h1 { font: var(--t-title); font-weight: 700; letter-spacing: var(--tight); margin-right: auto; }
+.toolbar h1 { margin-right: auto; }
 .speeds { display: flex; gap: var(--s2); margin-right: var(--s2); font-weight: 500; }
 #add:hover svg { transform: rotate(90deg); }
 

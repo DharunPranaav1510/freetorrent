@@ -110,6 +110,10 @@
 .title h2 { flex: 0 1 auto; font-size: var(--size-body); font-weight: 600; }
 .title p { flex: 0 9 auto; font-size: var(--size-small); color: var(--soft); }
 .is-music .title, .is-empty .title { visibility: hidden; }
+/* The sign and the name, while nothing is playing. */
+.brand { position: absolute; top: 17px; left: 86px; pointer-events: none; }
+.is-full .brand { left: 24px; }
+body:not(.is-empty) .brand { visibility: hidden; }
 .extras { flex: none; z-index: 1; display: flex; gap: 2px; padding: 3px; border-radius: var(--pill); pointer-events: auto; -webkit-app-region: no-drag; }
 .extras .key { width: 28px; height: 28px; }
 
