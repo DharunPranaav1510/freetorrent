@@ -1,4 +1,4 @@
-// Makes connecting to people about two hundred times lighter.
+// Makes the start of every connection to someone hundreds of times lighter.
 //
 // Every connection to someone in a torrent begins with fresh keys for a
 // "Diffie-Hellman" exchange, and WebTorrent sets that up from nothing each
