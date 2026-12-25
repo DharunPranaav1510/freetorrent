@@ -84,12 +84,12 @@ const PROGRAMS = {
   '/usr/bin/open': args => { did('start', args.at(-1)); return '' }
 }
 const { execFile } = cp
-cp.execFile = (file, args, options, done) => {
-  if (!Object.hasOwn(PROGRAMS, file)) return execFile(file, args, options, done)
+cp.execFile = (file, args, ...rest) => {
+  if (!Object.hasOwn(PROGRAMS, file)) return execFile(file, args, ...rest)
   const stdin = new PassThrough()
   let typed = ''
   stdin.on('data', data => { typed += data })
-  setTimeout(() => done(null, PROGRAMS[file](args, typed), ''), 50)
+  setTimeout(() => rest.at(-1)(null, PROGRAMS[file](args, typed), ''), 50)
   return { stdin }
 }
 syncBuiltinESMExports()

@@ -232,9 +232,10 @@ class App {
     ], { env, cwd: this.home, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
     this.ended = new Promise(resolve => this.child.once('exit', (code, signal) => resolve(code ?? signal)))
     const port = new Promise((resolve, reject) => {
+      const start = this.log.length
       const listen = data => {
         this.log += data
-        const found = this.log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)
+        const found = this.log.slice(start).match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)
         if (found) resolve(found[1])
       }
       this.child.stdout.on('data', listen)
@@ -343,7 +344,7 @@ class App {
   /** Nothing went wrong behind the scenes. */
   quiet () {
     assert.deepEqual(this.errors, [])
-    assert.doesNotMatch(this.log, /Unexpected error/)
+    assert.deepEqual(this.log.match(/Unexpected error.*(\n +at .*)*/g), null)
   }
 }
 
