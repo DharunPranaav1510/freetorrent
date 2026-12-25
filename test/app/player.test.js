@@ -193,6 +193,13 @@ const controls = () => player.run(`() => [...document.querySelectorAll('.pages >
     value: el.type === 'checkbox' ? el.checked : el.type === 'button' ? el.getAttribute('aria-pressed') === 'true' : el.value, end: el.max
   }
 })`)
+/** Clicks one of them. The list of subtitles is made anew when another is chosen,
+ *  and then has no numbers until they are given again. */
+const clickOn = n => until(async () => {
+  await controls()
+  await player.click(`[data-n="${n}"]`, undefined, { ms: 1000 })
+  return true
+}, `a click on control ${n}`, 6000)
 const openTab = async name => {
   // While the panel slides away, it can still be seen.
   if (!await player.run('() => document.body.classList.contains("has-drawer")')) await player.key('q')
@@ -208,7 +215,7 @@ test('app 52. every control on the side pages works, is saved, and can be put ba
     const start = await controls()
     // Four parts only show what is in them once they are switched on.
     for (const { n } of start.filter(({ label }) => /^(Equaliser|Compressor|Room|Colours)$/.test(label))) {
-      await player.click(`[data-n="${n}"]`)
+      await clickOn(n)
       await sleep(400)
     }
     const all = (await controls()).filter(({ shown, kind, choices, label }) => shown && (kind !== 'select' || choices > 1) && !/^(Equaliser|Compressor|Room|Colours)$/.test(label))
@@ -222,7 +229,7 @@ test('app 52. every control on the side pages works, is saved, and can be put ba
         await player.key(value === end ? 'ArrowLeft' : 'ArrowRight')
       } else if (kind === 'select' || kind === 'color') {
         await player.run('el => { const it = document.querySelector(el); if (it.options) it.selectedIndex = it.selectedIndex ? 0 : it.options.length - 1; else it.value = "#336699"; for (const type of ["input", "change"]) it.dispatchEvent(new Event(type, { bubbles: true })) }', el)
-      } else await player.click(el)
+      } else await clickOn(n)
       if (kind === 'button' && label !== 'Off') await until(async () => (await controls())[n].value, `“${label}” to be chosen`, 3000)
     }
     await sleep(700)
@@ -243,7 +250,7 @@ test('app 52. every control on the side pages works, is saved, and can be put ba
       const now = (await controls())[n]
       if (now.value === value || (kind === 'button' && !value)) continue
       if (kind === 'select') await player.run('(n, value) => { const el = document.querySelector(`[data-n="${n}"]`); el.value = value; el.dispatchEvent(new Event("change", { bubbles: true })) }', n, value)
-      else await player.click(`[data-n="${n}"]`)
+      else await clickOn(n)
       await sleep(400)
     }
     if (tab === 'Sound') await until(async () => (await memory()).prefs.sound.karaoke === false, 'it to be saved')

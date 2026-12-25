@@ -120,7 +120,7 @@ export class Page {
   }
 
   /** The middle of it, once it has stopped moving and nothing is in front of it. */
-  async spot (selector, words) {
+  async spot (selector, words, ms = 6000) {
     let before
     return until(async () => {
       const found = await this.run(`(selector, words) => {
@@ -141,7 +141,7 @@ export class Page {
       const still = before && found.x === before.x && found.y === before.y
       before = found
       return still && found
-    }, `a click on “${words ?? selector}”`, 6000)
+    }, `a click on “${words ?? selector}”`, ms)
   }
 
   async mouse (type, x, y, options = {}) { await this.send('Input.dispatchMouseEvent', { type, x, y, ...options }) }
@@ -155,7 +155,7 @@ export class Page {
   }
 
   async click (selector, words, options) {
-    const { x, y } = await this.spot(selector, words)
+    const { x, y } = await this.spot(selector, words, options?.ms)
     await this.clickAt(x, y, options)
   }
 
