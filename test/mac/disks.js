@@ -39,6 +39,18 @@ async function until (check, what, ms = 60_000) {
   }
 }
 
+/** On a busy Mac, macOS sometimes isn't done looking at a new disk yet, and refuses it. */
+function mount (device) {
+  for (let left = 5; ; left--) {
+    try {
+      return run('diskutil', 'mount', device)
+    } catch (err) {
+      if (!left) throw err
+      run('sleep', '3')
+    }
+  }
+}
+
 let count = 0
 /** A disk image that is a disk of its own under /Volumes, for as long as `job` runs. */
 async function disk (format, size, job) {
@@ -51,7 +63,7 @@ async function disk (format, size, job) {
     const device = run('hdiutil', 'attach', '-nobrowse', ...(fat ? ['-nomount'] : []), image).match(/^\/dev\/disk\d+/m)[0]
     if (fat) {
       if (!formatted) run('newfs_msdos', '-F', '32', '-v', name, device.replace('/dev/', '/dev/r'))
-      run('diskutil', 'mount', device)
+      mount(device)
     }
     formatted = true
     return device
