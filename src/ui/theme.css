@@ -212,6 +212,10 @@ svg { display: block; flex: none; pointer-events: none; }
 .link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .link:active { color: var(--orange-hover); }
 
+/* The sign and the name, together at the start of a window's top bar. */
+.brand { display: flex; align-items: center; gap: var(--s2); font: var(--t-title); font-weight: 700; letter-spacing: var(--tight); }
+.logo { color: var(--orange); }
+
 /* Marks and speeds ------------------------------------------------------ */
 
 /* A round mark says what something is doing. */

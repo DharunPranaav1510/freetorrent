@@ -21,7 +21,16 @@ This page is the reason behind the look. The look itself lives in four places:
 - **Friendly.** Plain words. Nobody needs to know how torrents work.
 - **Careful.** Nothing is deleted, sent or replaced without asking.
 
-Its own shape is the **wave of upright cells**: in the icon, the piece map and the empty window. Use it for Undertow itself, not as decoration on other things.
+### The logo
+
+A **U that a wave cuts in two**. The part above the water stands still, the part below is pulled along: that is an undertow.
+
+- **The icon** is the U in white on orange, with the wave going on to both sides and deeper orange below it. It stands for the app: in the Dock, in Finder and in alerts.
+- **The sign with the name** is the U in orange beside "Undertow", at the start of a window's top bar, once. The player shows it only while nothing is playing.
+- Always orange, or white on orange. Never outlined, tilted, stretched or with a shadow. At least 16 px high, with half its width free around it.
+- `LOGO` in `kit.js` is the original. After a change, `npx electron design/brand/make.js` draws every icon file again. `assets/icon.icns` goes into the app. `design/brand/Undertow.icon` has the same layers for Apple’s Icon Composer.
+
+The **wave of upright cells** is Undertow's own pattern: the piece map and the empty windows use it. Use it for Undertow itself, not as decoration on other things.
 
 ## Three rules
 
@@ -109,7 +118,7 @@ A button that can't be used yet is grey with grey words, whatever its colour is 
 - **Alerts** (remove, errors). Narrow and centred with the app icon and stacked buttons, like the Mac's own. Cancel is always the last one.
 - **Right-click menu.** The same actions as the row's buttons, plus "Copy magnet link". The chosen line is pale orange with dark orange words. There is only ever one, whether you use the pointer or the keys. From the keyboard it opens with Shift F10 or Control Return.
 - **Menu bar, Dock and notifications.** Drawn by macOS, so they keep the Mac's own look.
-- **Icon.** Five white columns forming a down arrow on orange, with faint cells above, like the piece map. The artwork is `assets/icon.svg`; `src/ui/icon.svg` is a copy for the dialogs.
+- **Icon.** See the logo, above. `src/ui/icon.svg` is a copy of `assets/icon.svg` for the dialogs.
 
 ## Movement
 
@@ -165,6 +174,7 @@ Write as you would speak to a friend who has never used a torrent.
 |---|---|
 | `h` | Makes an element. Text is always added as text, never as HTML |
 | `icon`, `ICONS` | An icon by name. 16 px, or 12 px next to words, with a 1.5 px line |
+| `logo`, `LOGO` | The orange sign, by height. Goes before the name, in something with `class="brand"` |
 | `button` | A button. Add `main`, `plain`, `small` or `danger` |
 | `showDialog` | A dialog. The promise ends with what was chosen |
 | `alertBox` | A short alert with one button |
@@ -222,7 +232,7 @@ On the worst scene, a white film, words have at least 4.5 to 1 and controls 3 to
 - **Panel.** On the right, 344 px. The film gets smaller beside it, so all of it can still be seen. Under 760 px the panel lies over the film.
 - **Messages.** A pill at the top for something you just did, such as the volume. Things that were saved use the small messages at the bottom.
 - **Music.** The cover, the words, and the music drawn as Columns (the default), Drift, Wave, Meters or Halo. Columns and Drift run along the bottom of the whole window, behind the glass. In Halo the cover becomes a record. A song without a cover gets columns made from its name.
-- **Empty window.** The wave of columns, “Open files”, and recent files.
+- **Empty window.** The sign and the name at the top, the wave of columns, “Open files”, and recent files.
 
 ### Sizes
 

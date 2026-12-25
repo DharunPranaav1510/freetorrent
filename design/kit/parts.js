@@ -1,7 +1,7 @@
 // Every shared part, when to use it, and how to make it. The kit page and the
 // design system page are both made from this list, so there is one place to add to.
 
-import { alertBox, button, h, icon, notice, showDialog, showMenu, toast } from '../../src/ui/kit.js'
+import { alertBox, button, h, icon, logo, notice, showDialog, showMenu, toast } from '../../src/ui/kit.js'
 
 /** The code of a part, as it should be written in the app. */
 export function codeOf (make) {
@@ -15,6 +15,14 @@ export function codeOf (make) {
 const part = (id, name, when, make) => ({ id, name, when, make })
 
 export const PARTS = [
+  {
+    id: 'brand',
+    title: 'Sign and name',
+    words: 'At the start of the top bar, once in a window.',
+    parts: [
+      part('Brand', 'Sign and name', 'In the main window, and in the player while nothing is playing. A film is in charge once it plays.', () => h('h1', { class: 'brand' }, logo(), 'Undertow'))
+    ]
+  },
   {
     id: 'buttons',
     title: 'Buttons',
