@@ -13,7 +13,7 @@ app.whenReady().then(async () => {
   const sound = 'const c = new AudioContext({ latencyHint: "balanced" }); const o = c.createOscillator(); o.connect(c.destination); o.start(); await new Promise(r => setTimeout(r, 4000)); said += c.state + c.currentTime;'
   const list = 'said += JSON.stringify((await navigator.mediaDevices.enumerateDevices()).map(d => d.kind + " " + d.label));'
   const listen = 'navigator.mediaDevices.addEventListener("devicechange", () => {}); await new Promise(r => setTimeout(r, 3000));'
-  const code = 'let said = "";' + { listen, refused: listen, both: list + sound, all: listen + list + sound }[what] + 'return said'
+  const code = 'let said = "";' + { sound, listen, refused: listen, both: list + sound, all: listen + list + sound }[what] + 'return said'
   const timer = setTimeout(() => { fs.appendFileSync('/tmp/probe.txt', what + ' no answer\n') }, 9000)
   fs.appendFileSync('/tmp/probe.txt', what + ' ' + await w.webContents.executeJavaScript(`(async () => { ${code} })()`) + '\n')
   clearTimeout(timer)
