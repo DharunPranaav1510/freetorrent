@@ -214,7 +214,8 @@ test('app 52. every control on the side pages works, is saved, and can be put ba
       await sleep(60) // One choice can show others, or make a list anew.
       await controls()
       if (kind === 'range') {
-        await player.run('el => document.querySelector(el).focus()', el)
+        // Zooming in shows the ones for moving the picture, which can take a moment.
+        await until(() => player.run('el => { const it = document.querySelector(el); it.focus(); return document.activeElement === it }', el), `“${label}” to take the keys`, 3000)
         await player.key(value === end ? 'ArrowLeft' : 'ArrowRight')
       } else if (kind === 'select' || kind === 'color') {
         await player.run('el => { const it = document.querySelector(el); if (it.options) it.selectedIndex = it.selectedIndex ? 0 : it.options.length - 1; else it.value = "#336699"; for (const type of ["input", "change"]) it.dispatchEvent(new Event(type, { bubbles: true })) }', el)

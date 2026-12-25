@@ -60,6 +60,7 @@ test('app 11. an open torrent shows its files, and unticked ones aren’t downlo
 
 test('app 12. every button and menu item on a line does what it says', { skip }, async () => {
   await app.add(tools)
+  await until(() => app.main(() => stage.did.some(([what, , name]) => what === 'notification' && name === 'Tools')), 'the notification')
   await app.take()
   await app.tool('Tools', 'Show in Finder')
   await until(async () => (await app.main(() => stage.did.length)), 'Finder')
@@ -117,6 +118,12 @@ test('app 14. filters count, and search looks inside them', { skip }, async () =
   await app.is('Nobody has this', 'finding')
   const counts = () => Promise.all(['All', 'Downloading', 'Finished', 'Paused', 'Downloaded'].map(count))
   await until(async () => (await counts()).join() === '4,1,3,0,0', 'the filters to count 4, 1, 3, 0 and 0')
+  // Adding shows the new one once. After that the list goes by what is chosen here.
+  const { id } = await app.row('Nobody has this')
+  await tab('Finished')
+  for (const command of ['pause', 'resume']) await page.run('(command, id) => window.undertow.call(command, id)', command, id)
+  await sleep(400)
+  assert.equal((await names()).length, 3, 'the filter stays as it was chosen')
   await tab('Downloading')
   assert.deepEqual(await names(), ['Nobody has this'])
   await tab('Paused')
