@@ -1311,6 +1311,7 @@ export class Engine extends EventEmitter {
       if (run.banned.has(wire.peerId)) return wire.destroy()
       if (wire.type !== 'webSeed') hurry(wire)
       wire.on('piece', index => {
+        if (torrent.bitfield?.get(index)) return // Too late, someone else's was used.
         if (!run.givers.has(index)) run.givers.set(index, new Set())
         run.givers.get(index).add(wire.peerId)
       })
