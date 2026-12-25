@@ -124,7 +124,9 @@ function meet (engine, id, ...senders) {
   if (!rec) return // Removed meanwhile.
   for (const { address } of senders) {
     rec.rt.peers.add(address)
-    if (rec.rt.run?.phase === 'running') rec.rt.run.torrent.addPeer(address)
+    // One that is just being stopped takes nobody new. The next run gets the address.
+    const { phase, torrent } = rec.rt.run || {}
+    if (phase === 'running' && !torrent.destroyed) torrent.addPeer(address)
   }
   return rec
 }
