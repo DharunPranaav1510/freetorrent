@@ -9,7 +9,7 @@ This page is the reason behind the look. The look itself lives in four places:
 | `src/ui/theme.css` | Every colour, size, corner, shadow and speed, set once by name, and the shared parts made from them |
 | `src/ui/kit.js` | The functions that make those parts |
 | `design/kit/` | The UI kit: the logo, every name and part, when to use it, its code, the water, the whole app with sample torrents and the player with a sample film. Open it with `npm run kit` |
-| `test/design.test.js` | Fails if something strays: a colour without a name, teal, words that are hard to read, a gap in the dark theme |
+| `test/design.test.js` | Fails if something strays: a colour without a name, a size, gap or corner off the scale without a reason beside it, an odd icon size, an alert that doesn't start with "Couldn't", teal, words that are hard to read, a gap in the dark theme |
 
 **Something new?** Look in the kit first. If a part is there, use it. If not, build it from the names in `theme.css`. If a second screen needs it too, move it to `kit.js` and `theme.css`, and add it to `design/kit/parts.js` (or `tokens.js` for a new name).
 
@@ -108,16 +108,17 @@ A button that can't be used yet is grey with grey words, whatever its colour is 
 - **Open row.** The arrow sits before the name and turns down. Everything inside the torrent is one step (24 px) further in, and the files are one more step in, under "All files".
 - **Facts.** In the open row, under the piece map: seeders, leechers, uploaded and ratio. "3 of 120" means connected to 3 out of the 120 the tracker knows. The tracker's number is left out when it doesn't give one.
 - **Speed graph.** In the open row: the last minute, down in orange, up in green once it is big enough to see. It is hidden when nothing has moved.
-- **Filters.** Under the top bar: All, Downloading, Finished, Paused and Downloaded, each with its count. A pale orange pill slides to the chosen one. On the right are search (⌘F) and "Pause all", which turns into "Resume all" when nothing is running.
+- **Filters.** Under the top bar: All, Downloading, Finished, Paused and Downloaded, each with its count. A pale orange pill slides to the chosen one. On the right are search (⌘F) and "Pause all", which turns into "Resume all" when nothing is running. When there is no room for its words, only its icon is left.
 - **Downloaded.** The last filter is a page of its own: torrents that were removed with their files kept. They are not counted in "All". A row has the same buttons, but its first one is a curved arrow that puts the torrent back in the list. The line of text says where the files are. Open, it shows only the files, without tick boxes.
 - **Empty window.** The bars are water. They swell slowly, part around the pointer, splash when clicked, and can be pulled up and let go. Ripples run to both ends and come back. Crests are paler and troughs deeper, always mixed from the theme's oranges. Nothing is ever drawn over the words. From the keyboard, Space splashes and the arrow keys splash along it.
 - **Small messages.** A white pill at the bottom of the window, for a finished download or a copied link. It goes away by itself, and waits while the pointer or the keyboard is on its button. The news comes first ("Finished: name"), so a long name can't push it out.
 - **Cloud.** On finished torrents only. An arrow into a cloud, a square in a circle while copying, then a green cloud with a tick once the copy is made.
 - **Speeds.** An orange arrow for down, a grey one for up, with the number in dark text. Each has a fixed place, so nothing beside it moves when the number changes.
-- **Sheets** (add, confirm, settings). Title at the top left, buttons in a pale footer, main button on the right, Cancel to its left. All are 480 px wide.
+- **Sheets** (add, confirm, settings). Title at the top left, buttons in a pale footer, main button on the right, Cancel to its left. All are 480 px wide, but for the player's list of keys, which has columns. A long list of files scrolls by itself, so what is under it stays in sight.
+- **Drop area.** A dashed orange line around the window, pale orange inside, one round mark and a few words. The same in both windows.
 - **Alerts** (remove, errors). Narrow and centred with the app icon and stacked buttons, like the Mac's own. Cancel is always the last one.
 - **Right-click menu.** The same actions as the row's buttons, plus "Copy magnet link". The chosen line is pale orange with dark orange words. There is only ever one, whether you use the pointer or the keys. From the keyboard it opens with Shift F10 or Control Return.
-- **Menu bar, Dock and notifications.** Drawn by macOS, so they keep the Mac's own look.
+- **Menu bar, Dock and notifications.** Drawn by macOS, so they keep the Mac's own look. In the menu bar every word starts with a capital, as in other Mac menus, but the words are the same as in the window: "Stay on Top", "About This File".
 - **Icon.** See the logo, above. `src/ui/icon.svg` is a copy of `assets/icon.svg` for the dialogs.
 
 ## Movement
@@ -147,7 +148,7 @@ The two curves are `--spring` and `--glide` in `theme.css`; `play()` in `kit.js`
 4. **Answer straight away.** Settings apply as they change. If something takes time, show that it started, and let people carry on.
 5. **Design every state.** Empty, busy, wrong, finished and not possible. An empty place says what it is and what to do next.
 6. **Everything works from the keyboard.** The focus ring is always visible, Escape closes what is open, and icon buttons have a `title` and an `aria-label`.
-7. **The smallest window counts.** 620 by 420 px. Long names are cut with "…" (`.cut`), and the full name is in the `title`.
+7. **The smallest window counts.** 620 by 420 px. Long names are cut with "…" (`.cut`), and the full name is in the `title`. In a dialog a name gets two lines (`.cut.two`).
 
 ## For everyone
 
@@ -161,9 +162,9 @@ The two curves are `--spring` and `--glide` in `theme.css`; `play()` in `kit.js`
 Write as you would speak to a friend who has never used a torrent.
 
 - Say what happened, then what to do: "There isn't enough space in this folder. Free up 3.9 GB or choose another one."
-- Titles of alerts start with what didn't work: "Couldn't add that torrent". No "Error", no codes, no "Oops", no exclamation marks.
+- Titles of alerts start with "Couldn't" and what didn't work: "Couldn't add that torrent". No "Error", no codes, no "Oops", no exclamation marks.
 - A button says what it does: "Keep files", "Move files to Trash". Not "OK" or "Yes", unless there is only one button.
-- Only the first word has a capital. No full stop on buttons, titles or status lines, unless there are two sentences.
+- Only the first word has a capital. No full stop on buttons, titles or status lines, unless there are two sentences. Then both have one.
 - No words from inside the app: "Finding the file list", not "Fetching metadata". *Seeder*, *leecher* and *ratio* are kept, with an explanation when you point at them.
 - Whole words and units: "2 min left", "3.9 GB of 5.9 GB, 66%". Always rounded down. Use the functions in `format.js`.
 - Curly quotes and apostrophes in the app: ’ “ ”.
@@ -176,12 +177,15 @@ Write as you would speak to a friend who has never used a torrent.
 | `icon`, `ICONS` | An icon by name. 16 px, or 12 px next to words, with a 1.5 px line |
 | `logo`, `LOGO` | The orange sign, by height. Goes before the name, in something with `class="brand"` |
 | `button` | A button. Add `main`, `plain`, `small` or `danger` |
+| `tabs` | A row of choices with a pale pill that slides to the chosen one |
+| `searchField` | A search field. Escape empties it |
 | `showDialog` | A dialog. The promise ends with what was chosen |
+| `askDialog` | A dialog that asks for one thing, and says what is wrong with the answer |
 | `alertBox` | A short alert with one button |
 | `notice` | A line with a red or, with `warn`, yellow sign |
 | `showMenu`, `closeMenu` | A right-click menu |
 | `toast` | A small message that goes away. Needs `<div class="toasts" id="toasts" role="status">` in the page |
-| `play`, `pop`, `unfold` | Movement: any, an icon arriving, something opening or closing |
+| `play`, `pop`, `shake`, `unfold` | Movement: any, an icon arriving, a wrong field, something opening or closing |
 | `setText`, `dialogOpen` | Changes text only if it is different; says whether a dialog is open |
 | `BADGE` | The address of the app's icon |
 
@@ -236,7 +240,7 @@ On the worst scene, a white film, words have at least 4.5 to 1 and controls 3 to
 
 ### Sizes
 
-Words follow the table above: 13 px, 12 px for the second level. The numbers under the equaliser are 11 px. Only a song’s name is bigger, 20 to 46 px with the window. Buttons on glass are 32 px, play is 42 px, and nothing you can click is smaller than 26 px. The smallest window is 480 by 270 px.
+Words follow the table above: 13 px, 12 px for the second level. The numbers under the equaliser are 11 px. Only a song’s name is bigger, 20 to 46 px with the window. Buttons on glass are 32 px, play is 42 px, and nothing you can click is smaller than 26 px. Icons are 16 px as elsewhere, but the 10 second buttons have a number inside, so they are 22 px. The smallest window is 480 by 270 px.
 
 ### Movement in the player
 

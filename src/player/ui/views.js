@@ -87,7 +87,10 @@ export function buildMusic (deck) {
     setText($('song'), titleOf(item))
     setText($('artist'), item.tags?.artist ?? '')
     setText($('album'), [item.tags?.album, item.tags?.year].filter(Boolean).join(', '))
-    for (const id of ['artist', 'album']) $(id).hidden = !$(id).textContent
+    for (const id of ['song', 'artist', 'album']) {
+      $(id).title = $(id).textContent
+      $(id).hidden = !$(id).textContent
+    }
     image.hidden = !item.cover
     columns.hidden = item.cover
     if (item.cover) image.src = `/media/${item.id}/cover`
@@ -141,7 +144,7 @@ export function buildEmpty (deck) {
   const update = () => {
     last.hidden = !deck.recent.length
     list.replaceChildren(...deck.recent.slice(0, 4).map(entry => h('li', {}, h('button', { type: 'button', onclick: () => ask('openRecent', entry.n).catch(err => deck.problem(err)) },
-      icon('recent', 15, 1.4), h('span', { class: 'cut' }, entry.name), entry.resume ? h('time', {}, clock(entry.resume)) : null))))
+      icon('recent'), h('span', { class: 'cut' }, entry.name), entry.resume ? h('time', {}, clock(entry.resume)) : null))))
   }
   deck.on('recent settings', update)
   deck.on('item', () => { if (!deck.item) { update(); raise() } })

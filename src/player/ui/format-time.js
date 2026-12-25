@@ -23,7 +23,7 @@ export function length (seconds) {
   const all = Math.round(seconds || 0)
   const hours = Math.floor(all / 3600)
   const minutes = Math.floor(all / 60) % 60
-  if (hours) return `${hours} hr${minutes ? ` ${minutes} min` : ''}`
+  if (hours) return `${hours.toLocaleString('en-US')} hr${minutes ? ` ${minutes} min` : ''}`
   return minutes ? `${minutes} min${all % 60 ? ` ${all % 60} sec` : ''}` : `${all} sec`
 }
 
@@ -81,7 +81,7 @@ export function firstTracks ({ audios, subs, subFiles = [] }, { sound = '', word
   return { audio, words: pick(subs.find(sub => whole(sub) && sub.default) ?? forced) }
 }
 
-const SPEAKERS = { 1: 'mono', 2: 'stereo', 6: '5.1', 8: '7.1' }
+const SPEAKERS = { 1: 'Mono', 2: 'Stereo', 6: '5.1', 8: '7.1' }
 export const speakers = n => SPEAKERS[n] ?? `${n} channels`
 
 /** "English, Director’s cut" */

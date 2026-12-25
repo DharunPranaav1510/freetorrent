@@ -78,12 +78,12 @@ deck.on('report', () => {
 // Dropped files ----------------------------------------------------------------
 
 const drop = $('drop')
-drop.querySelector('.mark').append(icon('down', 26, 2))
+drop.querySelector('.mark').append(icon('down', 24))
 const isFiles = event => event.dataTransfer?.types.includes('Files')
 document.addEventListener('dragenter', event => {
   if (!isFiles(event)) return
   event.preventDefault()
-  drop.querySelector('b').textContent = deck.item ? 'Drop to play, or on the panel to add' : 'Drop to play'
+  drop.querySelector('b').textContent = drawer.tab === 'playlist' ? 'Drop to play, or on the playlist to add' : 'Drop to play'
   drop.hidden = false
 })
 document.addEventListener('dragover', event => {
@@ -98,7 +98,7 @@ document.addEventListener('drop', async event => {
   // A FileList can’t be passed on, a plain list can. The app sorts films from
   // subtitles, and answers with a message of its own.
   const answer = await window.undertow.drop([...event.dataTransfer.files], add)
-  if (!answer?.ok) alertBox('That couldn’t be opened', answer?.message || 'It isn’t a film or music.')
+  if (!answer?.ok) alertBox('Couldn’t open that', answer?.message || 'It isn’t a film or music.')
 })
 
 // Messages from the app --------------------------------------------------------
@@ -112,7 +112,7 @@ function take (message) {
     case 'enqueue': return deck.add(message.items)
     case 'command': return deck.act(message.name, message.value)
     case 'subs': return deck.addSubFiles(message.id, message.subFiles)
-    case 'problem': return alertBox('Not everything could be opened', message.message)
+    case 'problem': return alertBox('Couldn’t open everything', message.message)
     case 'window':
       deck.fullscreen = message.fullscreen
       deck.onTop = message.onTop
@@ -125,4 +125,4 @@ ask('hello').then(({ items, start, prefs, recent }) => {
   started = true
   if (items?.length && !early.some(message => message.type === 'open')) deck.replace(items, { start })
   early.forEach(take)
-}, err => alertBox('Undertow couldn’t start the player', err.message))
+}, err => alertBox('Couldn’t start the player', err.message))
