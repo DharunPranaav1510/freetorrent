@@ -100,4 +100,6 @@ jobs:
           cat /tmp/probe.txt
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: probe-${{ matrix.mac }}, path: pictures }
+        with:
+          name: probe-${{ matrix.mac }}
+          path: pictures
