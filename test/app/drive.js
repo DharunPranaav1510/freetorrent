@@ -126,6 +126,8 @@ export class Page {
         const el = all.at(-1)
         if (!el) throw new Error('it isn’t there')
         if (el.disabled || el.ariaDisabled === 'true') throw new Error('it is dimmed')
+        // Nobody hits a dialog that is still sliding in: it would move between press and release.
+        for (let part = el; part; part = part.parentElement) if (part.getAnimations().some(one => one.playState === 'running' && one.effect.getComputedTiming().endTime !== Infinity)) throw new Error('it is still moving')
         el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         const box = el.getBoundingClientRect()
         const x = box.x + box.width / 2
@@ -152,7 +154,6 @@ export class Page {
 
   async click (selector, words, options) {
     const { x, y } = await this.spot(selector, words)
-    await this.run('() => addEventListener("click", event => { window.lastClick = event.target.outerHTML.slice(0, 120) }, { capture: true, once: true })')
     await this.clickAt(x, y, options)
   }
 
@@ -322,15 +323,23 @@ class App {
     await this.page.click(`.row[data-id="${id}"] .tool`, title)
   }
 
+  /** Presses Download. The window grows when the file list comes, which would move
+   *  the button away from a click at that moment. */
+  async download () {
+    await until(() => this.page.run('() => Boolean(document.querySelector("dialog[open] .files")?.checkVisibility())'), 'the file list')
+    await this.page.press('Download')
+  }
+
   /** Adds a torrent through its link and the confirm window. */
   async add (torrent, { wait = true } = {}) {
     await this.link(torrent.magnet)
     await this.page.wait('dialog h2', torrent.name)
-    await this.page.press('Download')
+    if (torrent.client.destroyed) await this.page.press('Download') // Nobody can send the file list.
+    else await this.download()
     await until(() => this.row(torrent.name), `${torrent.name} in the list`).catch(async err => {
       await this.page.picture(`failed-${torrent.name}`)
       const dimmed = await this.page.run('() => [...document.querySelectorAll("button:disabled")].map(el => el.innerText || el.title)')
-      throw new Error(`${err.message}. The window says: ${(await this.page.words('dialog, body')).join(' | ').slice(0, 600)}. Dimmed: ${dimmed}. Last click: ${await this.page.run('() => window.lastClick')}. ${this.log.split('\n').filter(line => !/dbus|ERROR:/.test(line)).slice(-8).join(' / ')}`)
+      throw new Error(`${err.message}. The window says: ${(await this.page.words('dialog, body')).join(' | ').slice(0, 600)}. Dimmed: ${dimmed}. ${this.log.split('\n').filter(line => !/dbus|ERROR:/.test(line)).slice(-8).join(' / ')}`)
     })
     if (wait) await this.is(torrent.name, 'done sharing', 30_000)
   }

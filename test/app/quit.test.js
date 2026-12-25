@@ -71,7 +71,7 @@ test('app 45. links and films that open the app are not lost', { skip }, async (
   const late = await world.torrent('Late.bin', randomBytes(100_000))
   await again([late.magnet])
   await page.wait('dialog h2', 'Late.bin')
-  await page.press('Download')
+  await app.download()
   await app.is('Late.bin', 'done')
 })
 

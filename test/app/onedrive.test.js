@@ -61,7 +61,7 @@ test('app 32. with two accounts it asks which one', { skip }, async () => {
 test('app 33. a copy can be stopped, and leaves nothing half done', { skip }, async () => {
   await app.link(big.magnet)
   await page.wait('dialog h2', 'Big.bin')
-  await page.press('Download')
+  await app.download()
   await app.is('Big.bin', 'done', 60_000).catch(async err => { throw new Error(`${err.message}. Its line says: ${(await app.row('Big.bin')).text}`) })
   await app.set({ farDisk: true })
   await app.tool('Big.bin', 'Upload to OneDrive')

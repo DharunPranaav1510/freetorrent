@@ -83,7 +83,7 @@ test('app 62. the smallest window shows every dialog whole, with a name for ever
   await app.link(many.magnet)
   await page.wait('dialog h2', long)
   await fits('confirm')
-  await page.press('Download')
+  await app.download()
   await app.is(long, 'done')
   await fits('list')
   await page.click('.row .name', long)

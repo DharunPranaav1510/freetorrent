@@ -102,7 +102,8 @@ fs.promises.copyFile = async (from, to, mode) => {
 }
 syncBuiltinESMExports()
 
-if (!MAC) {
+if (MAC) app.dock.setBadge = text => { stage.badge = text }
+else {
   // The app's own files see a Mac. Electron and the packages see what is there.
   Object.defineProperty(process, 'platform', {
     get: () => /\/src\/(?!player\/ffmpeg)/.test(new Error('').stack.split('\n')[2]) ? 'darwin' : 'linux'
