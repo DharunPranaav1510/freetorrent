@@ -97,9 +97,7 @@ port.on('message', async ({ data }) => {
   asked = performance.now()
   soon()
   try {
-    const value = await run(data.command, data.args)
-    if (timer) send() // So the window already shows what was done when it hears that it's done.
-    port.postMessage({ type: 'reply', n: data.n, ok: true, value })
+    port.postMessage({ type: 'reply', n: data.n, ok: true, value: await run(data.command, data.args) })
   } catch (err) {
     const code = plainCode(err)
     if (code === 'other') port.postMessage({ type: 'log', line: `${data.command}: ${describe(err, true)}` })
