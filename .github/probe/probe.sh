@@ -21,18 +21,17 @@ try() {
   pkill -f 'MacOS/(Electron|Undertow)' || true
   sleep 3
 }
-node .github/probe/apps.mjs
 if [ "$(uname -m)" = x86_64 ]; then
   # No sender or tracker here, so the network question can wait behind.
   play() { open -a /Applications/Undertow.app ~/films/film.mp4 --args --remote-debugging-port=9333; }
   answer() { osascript -e "tell application \"System Events\" to click (first button of window 1 of process \"UserNotificationCenter\" whose name starts with \"$1\")"; }
   text() { osascript -e 'tell application "System Events" to get value of every static text of window 1 of process "UserNotificationCenter"'; }
   round() {
-    play; sleep 15; text; node .github/probe/state.mjs "$1 before"
-    answer "$1"; sleep 3; text; answer Allow; sleep 5; text; node .github/probe/state.mjs "$1 after"
+    play; sleep 15; text; node .github/probe/state.mjs "$1-before"
+    answer "$1"; sleep 3; text; answer Allow; sleep 5; text; node .github/probe/state.mjs "$1-after"
     screencapture -x "pictures/$1-after.png"
     osascript -e 'tell application id "in.dharun.undertow" to quit'; sleep 6
-    play; sleep 10; text; node .github/probe/state.mjs "$1 opened again"
+    play; sleep 10; text; node .github/probe/state.mjs "$1-again"
     screencapture -x "pictures/$1-again.png"
     osascript -e 'tell application id "in.dharun.undertow" to quit'; sleep 6
   }
