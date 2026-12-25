@@ -20,6 +20,8 @@ import { isMedia } from './player/describe.js'
 const CELLS = 96
 const SAVE_EVERY = 30_000
 const MEASURE_EVERY = 200
+const HURRY_FOR = 15_000 // Milliseconds.
+const HURRY_MOST = 4_000_000 // Bytes.
 const PEERS_EACH = 100 // Connections for each torrent. WebTorrent's own default is 55.
 const PEERS_ALL = 1000 // A Mac lets one app have only so many connections and files open.
 const OPEN_FILES = 128
@@ -544,6 +546,21 @@ function measure (rec, torrent) {
 }
 
 // ---------------------------------------------------------------------------
+
+/** WebTorrent asks for as much at once as someone sent per second lately. That is
+ *  an average over 5 seconds, so with people who answer slowly it takes long to
+ *  get going. In the first seconds, whatever arrived counts in full: each answer
+ *  then asks for twice as much as the last, and a slow person still gets little. */
+export function hurry (wire) {
+  const speed = wire.downloadSpeed
+  const until = performance.now() + HURRY_FOR
+  wire.downloadSpeed = bytes => {
+    const real = speed(bytes)
+    if (performance.now() < until) return Math.max(real, Math.min(wire.downloaded, HURRY_MOST))
+    wire.downloadSpeed = speed
+    return real
+  }
+}
 
 export class Engine extends EventEmitter {
   constructor ({ home, defaultDir, client = {}, about }) {
@@ -1292,6 +1309,7 @@ export class Engine extends EventEmitter {
     torrent.on('wire', wire => {
       this._guardWire(wire, rec.pieceCount)
       if (run.banned.has(wire.peerId)) return wire.destroy()
+      if (wire.type !== 'webSeed') hurry(wire)
       wire.on('piece', index => {
         if (!run.givers.has(index)) run.givers.set(index, new Set())
         run.givers.get(index).add(wire.peerId)

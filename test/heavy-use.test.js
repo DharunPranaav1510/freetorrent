@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { Engine } from '../src/engine.js'
+import { Engine, hurry } from '../src/engine.js'
 
 const LOCAL = { dht: false, lsd: false, natUpnp: false, natPmp: false, utp: false, tracker: { wrtc: false } }
 
@@ -181,4 +181,22 @@ test('h5. files that nobody touched are not read again at a start, and changed o
   await fs.writeFile(file, Buffer.concat([data.subarray(0, 20_000), randomBytes(20_000)]))
   const torrent = await starts()
   assert.deepEqual([0, 1, 2].map(i => torrent.bitfield.get(i)), [true, false, false])
+})
+
+test('h6. a new connection asks for more with each answer, and later goes by its real speed', t => {
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  const heard = []
+  const measured = bytes => { if (bytes) heard.push(bytes); return 100 }
+  const wire = { downloaded: 0, downloadSpeed: measured }
+  hurry(wire)
+  assert.equal(wire.downloadSpeed(), 100)
+  wire.downloaded = 500_000
+  assert.equal(wire.downloadSpeed(16_384), 500_000)
+  assert.deepEqual(heard, [16_384])
+  wire.downloaded = 1e9
+  assert.equal(wire.downloadSpeed(), 4_000_000)
+  now = 60_000
+  assert.equal(wire.downloadSpeed(), 100)
+  assert.equal(wire.downloadSpeed, measured)
 })
