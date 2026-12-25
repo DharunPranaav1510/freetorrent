@@ -89,14 +89,14 @@ const STILL = {
   Menu: `h('div', { class: 'menu', style: 'position: static' }, h('button', { type: 'button' }, icon('pause'), 'Pause'), h('button', { type: 'button', class: 'is-hover' }, icon('folder'), 'Show in Finder'), h('button', { type: 'button' }, icon('link'), 'Copy magnet link'), h('hr'), h('button', { type: 'button' }, icon('remove'), 'Remove'))`,
   Message: `h('div', { class: 'toast' }, h('span', { class: 'mark' }, icon('tick', 12)), h('span', { class: 'cut' }, 'Finished: debian-13-netinst.iso'), h('button', { type: 'button', class: 'link' }, 'Show'))`
 }
-const HEIGHTS = { Dialog: 210, Alert: 290, Menu: 150, SettingsGroup: 170, WrongField: 110, Field: 90, Message: 70, Warning: 70 }
+const HEIGHTS = { Choices: 60, SearchField: 60, Dialog: 210, Alert: 290, Menu: 150, SettingsGroup: 170, WrongField: 110, Field: 90, Message: 70, Warning: 70 }
 
 const row = (state, glyph, name, width, words, amount, speeds = '') => `h('li', { class: 'row', 'data-status': '${state}', style: 'list-style: none' },
   h('span', { class: 'mark' }, icon('${glyph}')),
   h('div', {},
     h('div', { class: 'head' }, h('button', { type: 'button', class: 'name' }, icon('arrow', 12), h('span', { class: 'cut' }, '${name}')),
       h('div', { class: 'tools' }, ${['pause', 'folder', 'remove'].map(name => `h('button', { type: 'button', class: 'tool', 'aria-label': '${name}' }, icon('${state === 'paused' && name === 'pause' ? 'play' : name}'))`).join(', ')})),
-    h('div', { class: 'bar' }, h('i', { style: 'width: ${width}%' })),
+    h('div', { class: 'bar' }, h('i', { style: '--level: ${width / 100}' })),
     h('div', { class: 'foot' }, h('span', { class: 'cut' }, '${words}'), h('span', { class: 'numbers' }, h('span', {}, '${amount}')${speeds}))))`
 const speed = (way, amount) => `, h('span', { class: 'speed ${way}' }, icon('${way}', 12), '${amount}')`
 const TORRENTS = {

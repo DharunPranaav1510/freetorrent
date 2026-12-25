@@ -2,7 +2,7 @@
 // text, never as HTML.
 
 import { barLevel, connected, count, FILTERS, matches, percent, progress, ratio, sending, shortPath, size, source, speed, status } from './format.js'
-import { alertBox, BADGE, button, dialogOpen, h, icon, logo, notice, play, pop, setText, showDialog, showMenu, toast, unfold } from './kit.js'
+import { alertBox, askDialog, BADGE, button, dialogOpen, h, icon, logo, notice, play, pop, searchField, setText, showDialog, showMenu, tabs, toast, unfold } from './kit.js'
 import { startWave } from './wave.js'
 
 const $ = id => document.getElementById(id)
@@ -14,6 +14,7 @@ let openId = null
 let filter = FILTERS[0]
 let search = ''
 const rows = new Map()
+const parked = new Map() // Rows that a filter or the search hides. Making them again is slow.
 const history = new Map() // The last minute of speeds, for each torrent.
 const MINUTE = 60
 
@@ -130,7 +131,24 @@ function mainAction (row) {
   return { icon: 'pause', label: 'Pause', command: 'pause' }
 }
 
-const act = (command, ...args) => ask(command, ...args).catch(err => alertBox('That didn’t work', err.message))
+/** What to say when something couldn't be done. */
+const FAILED = {
+  pause: 'Couldn’t pause that torrent',
+  resume: 'Couldn’t start that torrent',
+  pauseAll: 'Couldn’t pause everything',
+  resumeAll: 'Couldn’t start everything',
+  putBack: 'Couldn’t put that torrent back',
+  select: 'Couldn’t change which files to download',
+  remove: 'Couldn’t remove that torrent',
+  play: 'Couldn’t play that',
+  openFile: 'Couldn’t open that file',
+  show: 'Couldn’t show that in Finder',
+  showUpload: 'Couldn’t show that in Finder',
+  copyLink: 'Couldn’t copy the magnet link',
+  cancelUpload: 'Couldn’t stop copying'
+}
+const failed = (command, err) => alertBox(FAILED[command], err.message)
+const act = (command, ...args) => ask(command, ...args).catch(err => failed(command, err))
 
 /** Does what the first button says. */
 async function runMain (row) {
@@ -139,11 +157,11 @@ async function runMain (row) {
     await ask('putBack', row.id)
     toast('back', 'Back in the list', { label: 'Show', run: () => reveal(row.id) })
   } catch (err) {
-    alertBox('That didn’t work', err.message)
+    failed('putBack', err)
   }
 }
 
-const copyLink = id => ask('copyLink', id).then(() => toast('link', 'Magnet link copied'), err => alertBox('That didn’t work', err.message))
+const copyLink = id => ask('copyLink', id).then(() => toast('link', 'Magnet link copied'), err => failed('copyLink', err))
 
 const copying = new Map() // Copies to OneDrive under way: from 0 to 1.
 
@@ -236,7 +254,7 @@ function makeRow (id) {
       cloud.setAttribute('aria-label', `${upload.label}: ${row.name}`)
       cloud.classList.toggle('good', part === undefined && row.cloud)
     }
-    const level = barLevel(row)
+    const level = Math.floor(barLevel(row) * 1000) / 1000 // Less than that is less than a pixel.
     // Sliding only makes sense while the bar is measuring the same thing.
     if (before?.status !== row.status) {
       fill.style.transition = 'none'
@@ -244,7 +262,7 @@ function makeRow (id) {
     }
     if (shownLevel !== level) {
       shownLevel = level
-      fill.style.width = `${level * 100}%`
+      fill.style.setProperty('--level', level)
       bar.setAttribute('aria-valuenow', Math.floor(level * 100))
     }
     setText(words, part === undefined ? status(row, home) : `Copying to OneDrive, ${percent(part, 1)}`)
@@ -386,7 +404,9 @@ function makeDetails (id, kept) {
       leechers.show(who && connected(who.leechers, who.allLeechers))
       uploaded.show(size(row.uploaded))
       shared.show(ratio(row))
-      setText(saved, open.files ? [`Saved in ${shortPath(open.dir, home)}.`, row.finished ? '' : sending(row.held)].filter(Boolean).join(' ') : 'The files will show here once the list arrives.')
+      const where = `Saved in ${shortPath(open.dir, home)}`
+      const waits = row.finished ? '' : sending(row.held)
+      setText(saved, !open.files ? 'The files show here once the list arrives' : waits ? `${where}. ${waits}` : where)
       const past = history.get(id)
       const best = past ? Math.max(...past.down, ...past.up) : 0
       speeds.hidden = best <= 1000
@@ -406,31 +426,39 @@ function makeDetails (id, kept) {
 const down = speedLabel('down')
 const up = speedLabel('up')
 
-/** Remembers the speeds once a second, and says so when a download finishes. */
+/** Remembers the speeds of every second, and says so when a download finishes. */
 function takeNote (before, now) {
-  const time = Date.now()
+  const time = performance.now() // Unlike Date.now(), it never jumps.
+  const old = new Map(before?.list.map(row => [row.id, row]))
   for (const row of now.list) {
-    const past = history.get(row.id) || { at: 0, down: [], up: [] }
-    if (time - past.at >= 900) {
-      past.at = time
+    const was = old.get(row.id)
+    const past = history.get(row.id) || { at: time - 1000, down: [], up: [] }
+    const seconds = Math.floor((time - past.at + 100) / 1000)
+    if (seconds > 0) {
       for (const way of ['down', 'up']) {
+        // No news means that nothing changed, so until now it was as it was.
+        for (let i = 1; i < Math.min(seconds, MINUTE); i++) past[way].push(was?.[way] ?? 0)
         past[way].push(row[way])
-        if (past[way].length > MINUTE) past[way].shift()
+        past[way].splice(0, past[way].length - MINUTE)
       }
+      past.at += seconds * 1000
       history.set(row.id, past)
     }
-    if (row.finished && before?.list.some(old => old.id === row.id && !old.finished)) {
+    if (row.finished && was && !was.finished) {
       toast('tick', `Finished: ${row.name}`, { label: 'Show', run: () => act('show', row.id) })
     }
   }
-  for (const id of history.keys()) if (!now.list.some(row => row.id === id)) history.delete(id)
+  if (history.size === now.list.length) return
+  const here = new Set(now.list.map(row => row.id))
+  for (const id of history.keys()) if (!here.has(id)) history.delete(id)
 }
 
-const tabs = FILTERS.map(({ id, label }) => {
-  const total = h('span', { class: 'count' })
-  const el = h('button', { type: 'button', class: 'tab', onclick: () => choose(FILTERS.find(f => f.id === id)) }, label, total)
-  return { id, el, total }
+const filters = tabs(FILTERS.map(({ id, label }) => [id, label, h('span', { class: 'count' })]), id => choose(FILTERS.find(filter => filter.id === id)), { 'aria-label': 'Show' })
+const find = searchField('Search torrents', words => {
+  search = words
+  render()
 })
+find.querySelector('input').id = 'find'
 
 function choose (next) {
   filter = next
@@ -441,34 +469,32 @@ function choose (next) {
 /** The files of removed torrents can be moved or deleted in Finder at any time. */
 const lookAtKept = () => { if (state?.kept.length) ask('checkKept').catch(() => {}) }
 
-let slid = '' // What the pale pill was last placed for.
+let fitted = '' // What the row of filters was last measured with.
 
 function renderFilters () {
   const all = everything()
-  $('filters').hidden = all.length === 0
+  const bar = $('filters')
+  bar.hidden = all.length === 0
   if (!all.length) return
-  tabs.forEach(({ id, el, total }, i) => {
-    setText(total, count(all.filter(FILTERS[i].has).length))
-    if (el.ariaPressed !== String(id === filter.id)) el.ariaPressed = id === filter.id
-  })
-  // Measuring makes the page work out its layout, so only do it when something moved.
-  const looks = [filter.id, innerWidth, ...tabs.map(tab => tab.total.textContent)].join()
-  if (looks !== slid) {
-    slid = looks
-    const { el } = tabs.find(tab => tab.id === filter.id)
-    const { offsetWidth, offsetLeft } = el
-    $('slider').style.width = `${offsetWidth}px`
-    $('slider').style.transform = `translateX(${offsetLeft}px)`
-  }
+  for (const { id, has } of FILTERS) setText(filters.buttons.get(id).lastChild, count(all.filter(has).length))
+  filters.choose(filter.id)
 
   const running = state.list.some(row => !['paused', 'done', 'error'].includes(row.status))
-  $('all').hidden = filter.id === 'kept' || !running && !state.list.some(row => row.status === 'paused')
+  const button = $('all')
+  button.hidden = filter.id === 'kept' || !running && !state.list.some(row => row.status === 'paused')
   const words = running ? 'Pause all' : 'Resume all'
-  if ($('all').textContent !== words) {
-    const first = !$('all').textContent
-    $('all').replaceChildren(icon(running ? 'pause' : 'play', 12), words)
-    if (!first) pop($('all').firstChild)
+  if (button.textContent !== words) {
+    const first = !button.textContent
+    button.replaceChildren(icon(running ? 'pause' : 'play', 12), h('span', {}, words))
+    button.title = button.ariaLabel = words
+    if (!first) pop(button.firstChild)
   }
+  // Measuring makes the page work out its layout, so only do it when a width has changed.
+  const looks = [innerWidth, button.hidden, filters.el.textContent].join()
+  if (looks === fitted) return
+  fitted = looks
+  bar.classList.remove('tight')
+  bar.classList.toggle('tight', button.offsetLeft + button.offsetWidth > bar.clientWidth - parseFloat(getComputedStyle(bar).paddingRight))
 }
 
 /** Makes sure a torrent can be seen, whatever is chosen above the list. */
@@ -512,6 +538,7 @@ function render () {
     rows.delete(id)
     if (alive.get(id) === Boolean(view.row.kept)) { // Only hidden by what is chosen above.
       view.el.remove()
+      if (id !== openId) parked.set(id, view)
       continue
     }
     if (openId === id) openId = null
@@ -519,16 +546,23 @@ function render () {
     view.el.classList.add('leaving')
     unfold(view.el, true).then(() => view.el.remove())
   }
+  for (const [id, view] of parked) if (alive.get(id) !== Boolean(view.row.kept)) parked.delete(id)
   let next = list.firstElementChild
+  let arrived = 0
   for (const row of shown) {
     while (next?.classList.contains('leaving')) next = next.nextElementSibling
     let view = rows.get(row.id)
     const fresh = !view
-    if (fresh) rows.set(row.id, view = makeRow(row.id))
+    if (fresh) {
+      view = parked.get(row.id) ?? makeRow(row.id)
+      parked.delete(row.id)
+      rows.set(row.id, view)
+    }
     if (next === view.el) next = next.nextElementSibling
     else list.insertBefore(view.el, next)
     view.update(row)
-    if (fresh && started) play(view.el, { opacity: [0, 1], transform: ['translateY(-6px)', 'none'] }, { duration: 220 })
+    // Further down nobody can see it, and hundreds at once would be slow.
+    if (fresh && started && ++arrived <= 20) play(view.el, { opacity: [0, 1], transform: ['translateY(-6px)', 'none'] }, { duration: 220 })
   }
   started = true
 }
@@ -566,7 +600,7 @@ async function removeDialog (row) {
   const choice = await showDialog('alert', close => [h('div', { class: 'dialog-body' },
     h('img', { class: 'badge', src: BADGE, alt: '' }),
     h('h2', {}, row.kept ? 'Remove from Downloaded?' : 'Remove from the list?'),
-    h('p', { class: 'sub' }, row.name),
+    h('p', { class: 'sub cut two', title: row.name }, row.name),
     h('div', { class: 'stack' },
       button('Keep files', { class: 'main', autofocus: true, onclick: () => close('keep') }),
       button('Move files to Trash', { class: 'danger', onclick: () => close('trash') }),
@@ -580,42 +614,23 @@ async function removeDialog (row) {
 let closeAdd = null // Closes the "Add a torrent" dialog while it is open.
 
 function addDialog () {
-  return showDialog('', close => {
-    closeAdd = close
-    const problem = h('div')
-    const input = h('input', { type: 'text', placeholder: 'magnet:?', autocomplete: 'off', spellcheck: false, autofocus: true })
-    const go = button('Continue', { class: 'main', type: 'submit', disabled: true })
-    input.addEventListener('input', () => {
-      go.disabled = !input.value.trim()
-      input.classList.remove('wrong')
-      problem.replaceChildren()
-    })
-    const submit = async event => {
-      event.preventDefault()
-      if (go.disabled) return
-      go.disabled = true
+  return askDialog({
+    title: 'Add a torrent',
+    label: 'Magnet link',
+    placeholder: 'magnet:?',
+    go: 'Continue',
+    left: close => {
+      closeAdd = close
+      return button('Open a .torrent file', { onclick: async () => { if (await ask('chooseTorrent').catch(() => false)) close() } })
+    },
+    send: async text => {
       try {
-        close({ preview: await ask('preview', input.value) })
+        return { preview: await ask('preview', text) }
       } catch (err) {
-        if (err.code === 'duplicate') return close({ error: err })
-        go.disabled = false
-        input.classList.add('wrong')
-        play(input, { transform: ['none', 'translateX(-5px)', 'translateX(4px)', 'translateX(-2px)', 'none'] }, { duration: 260 })
-        problem.replaceChildren(notice(err.message))
-        input.focus()
+        if (err.code === 'duplicate') return { error: err }
+        throw err
       }
     }
-    const pick = async () => { if (await ask('chooseTorrent').catch(() => false)) close() }
-    const form = h('form', { onsubmit: submit },
-      h('div', { class: 'dialog-body' },
-        h('h2', {}, 'Add a torrent'),
-        h('label', { class: 'field' }, 'Magnet link', input),
-        problem),
-      h('div', { class: 'dialog-foot' },
-        button('Open a .torrent file', { class: 'push', onclick: pick }),
-        button('Cancel', { onclick: () => close() }),
-        go))
-    return [form]
   })
 }
 
@@ -629,7 +644,7 @@ async function confirmDialog (preview) {
   let closed = false
 
   const added = await showDialog('', close => {
-    const title = h('h2')
+    const title = h('h2', { class: 'cut two' })
     const line = h('p', { class: 'sub' })
     const place = h('div')
     const folder = h('span', { class: 'cut' })
@@ -673,6 +688,7 @@ async function confirmDialog (preview) {
     const showFiles = info => {
       files = info.files
       setText(title, info.name)
+      title.title = info.name
       if (files) {
         list = fileList(files, { onchange: refresh })
         place.replaceChildren(list.el)
@@ -877,7 +893,7 @@ function settingsDialog () {
           h('div', { class: 'setting' }, h('div', {}, 'Magnet links', magnetNote), magnets),
           mediaRow),
         h('div', { class: 'group' },
-          line('Keep an anonymous log', toggle('log'), { note: 'Speeds, times and seeders. Never names, links or addresses' }),
+          line('Keep an anonymous log', toggle('log'), { note: 'Speeds, times and seeders. Never names, links or addresses.' }),
           h('div', { class: 'setting' }, h('div', {}, 'Download log', logNote), logButtons)),
         problem),
       h('div', { class: 'dialog-foot' }, h('span', { class: 'push' }), button('Done', { class: 'main', autofocus: true, onclick: () => close() }))
@@ -1042,24 +1058,13 @@ document.addEventListener('change', event => {
   if (event.target.matches('input[type="checkbox"]:not(.switch)')) play(event.target, { transform: ['scale(0.8)', 'scale(1.12)', 'none'] }, { duration: 180 })
 })
 
-$('find').addEventListener('input', event => {
-  search = event.target.value
-  render()
-})
-$('find').addEventListener('keydown', event => {
-  if (event.key !== 'Escape') return
-  event.target.value = search = ''
-  event.target.blur()
-  render()
-})
-$('tabs').append(...tabs.map(tab => tab.el))
-$('search').prepend(icon('look', 12))
+$('filters').prepend(filters.el, find)
 $('all').addEventListener('click', () => act($('all').textContent === 'Pause all' ? 'pauseAll' : 'resumeAll'))
 $('speeds').append(down, up)
 startWave($('wave'))
 $('brand').prepend(logo())
 $('add').prepend(icon('plus', 12))
-drop.querySelector('.mark').append(icon('down', 24, 1.6))
+drop.querySelector('.mark').append(icon('down', 24))
 $('add').addEventListener('click', () => command('add'))
 $('settings').addEventListener('click', () => command('settings'))
 document.addEventListener('close', () => setTimeout(workThrough), true)
@@ -1070,17 +1075,41 @@ window.addEventListener('resize', () => {
 
 window.addEventListener('focus', () => { if (filter.id === 'kept') lookAtKept() })
 
+/** Brings the window up to date with the last snapshot. */
+function show () {
+  render()
+  // A restarted engine doesn't know which torrent is open.
+  if (openId && state.open?.id !== openId) ask('open', openId).catch(() => {})
+  if (justAdded && rows.has(justAdded)) justAdded = null
+  else if (justAdded && state.list.some(row => row.id === justAdded)) reveal(justAdded)
+  settingsChanged()
+}
+
+// Behind other windows, or closed while downloads go on, there is nothing to draw.
+document.addEventListener('visibilitychange', () => {
+  ask('seen', !document.hidden).catch(() => {})
+  if (!document.hidden && state) show()
+})
+
+// The light on the bars runs while someone may be looking. It would keep the
+// graphics chip busy for as long as a download takes.
+const REST_AFTER = 20_000
+let resting = null
+function stir () {
+  clearTimeout(resting)
+  document.body.classList.toggle('resting', !document.hasFocus())
+  resting = setTimeout(() => document.body.classList.add('resting'), REST_AFTER)
+}
+for (const name of ['focus', 'blur']) window.addEventListener(name, stir)
+for (const name of ['pointermove', 'keydown', 'wheel']) window.addEventListener(name, stir, { passive: true })
+stir()
+
 window.undertow.listen(message => {
   if (message.type === 'snapshot') {
     const first = !state
     takeNote(state, message.data)
     state = message.data
-    render()
-    // A restarted engine doesn't know which torrent is open.
-    if (openId && state.open?.id !== openId) ask('open', openId).catch(() => {})
-    if (justAdded && rows.has(justAdded)) justAdded = null
-    else if (justAdded && state.list.some(row => row.id === justAdded)) reveal(justAdded)
-    settingsChanged()
+    if (first || !document.hidden) show()
     if (first && state.settings.log === null) add({ command: 'consent' }) // After anything already waiting.
     if (first) workThrough()
   } else if (message.type === 'upload') {
@@ -1092,10 +1121,11 @@ window.undertow.listen(message => {
   } else if (message.type === 'command') {
     command(message.name)
   } else if (message.type === 'stopped') {
-    for (const row of state?.list || []) Object.assign(row, { status: 'error', error: 'Stopped. Quit Undertow and open it again.', down: 0, up: 0, swarm: null })
-    if (state) state.down = state.up = 0
+    // New rows, because a row only changes where it differs from what it showed before.
+    const list = state?.list.map(row => ({ ...row, status: 'error', error: 'Stopped. Quit Undertow and open it again.', down: 0, up: 0, swarm: null }))
+    if (state) Object.assign(state, { list, down: 0, up: 0 })
     render()
-    alertBox('Downloads have stopped', 'Undertow couldn’t start them again. Quit it and open it again.')
+    alertBox('Couldn’t start the downloads again', 'They have stopped. Quit Undertow and open it again.')
   }
 })
 

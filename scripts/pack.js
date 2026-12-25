@@ -199,7 +199,7 @@ export async function pack (root, { platform = 'darwin', arch = 'arm64', out = p
       LSFileQuarantineEnabled: true,
       // macOS asks this by itself when what plays the sound also records, such as
       // some headsets. The film waits for the answer, and plays after either.
-      NSMicrophoneUsageDescription: 'Your speakers or headphones also have a microphone, so macOS asks this. Undertow never records. You can choose “Don’t Allow” and still hear everything.',
+      NSMicrophoneUsageDescription: 'Your speakers or headphones also have a microphone, so macOS asks this. Undertow never records. You can choose “Don’t Allow”, and films still play.',
       NSFileProviderDomainUsageDescription: 'Undertow copies a finished download into your OneDrive when you ask it to.',
       NSLocalNetworkUsageDescription: 'Undertow looks for people on your network who have the same torrent, and asks your router to let others connect to you.',
       CFBundleDocumentTypes: [{

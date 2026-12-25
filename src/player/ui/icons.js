@@ -28,7 +28,6 @@ Object.assign(ICONS, {
   shuffle: 'M2.6 4.6h1.6c1 0 1.9.5 2.4 1.3l2.8 4.2c.5.8 1.4 1.3 2.4 1.3h1.4M2.6 11.4h1.6c1 0 1.9-.5 2.4-1.3l.4-.6M8.8 6.7l.6-.8c.5-.8 1.4-1.3 2.4-1.3h1.4M11.6 2.8l1.8 1.8-1.8 1.8M11.6 9.6l1.8 1.8-1.8 1.8',
   bookmark: 'M4.6 2.8h6.8v10.4L8 10.6l-3.4 2.6z',
   speed: 'M3.6 12a5.6 5.6 0 1 1 8.8 0M8 9l2.4-3.2M8 9v.1',
-  search: 'M7.2 3a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4M10.4 10.4l2.8 2.8',
   save: 'M8 2.6v7M5.2 7l2.8 2.8L10.8 7M3 10.6v1.6c0 .6.4 1 1 1h8c.6 0 1-.4 1-1v-1.6',
   recent: 'M3.2 8a4.9 4.9 0 1 0 1.6-3.6M3 2.6v2.6h2.6M8 5.4v2.8l1.9 1.2',
   note: 'M6.2 11.6V4l6-1.2v7.4M6.2 11.6a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0M12.2 10.2a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0',
@@ -43,7 +42,7 @@ Object.assign(ICONS, {
 
 /** The middle button's picture. The stylesheet moves its halves between play and pause. */
 export function playIcon () {
-  const svg = icon('retry', 20, 1.8)
+  const svg = icon('retry', 20)
   svg.firstChild.setAttribute('class', 'again')
   for (const [name, d] of [['left', 'M5 4L6.4 4L6.4 12L5 12Z'], ['right', 'M9.6 4L11 4L11 12L9.6 12Z']]) {
     const half = svg.firstChild.cloneNode()

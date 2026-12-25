@@ -1,7 +1,9 @@
 // The list of what plays. Rows can be dragged, or moved with Option and the
 // arrow keys.
 
-import { alertBox, h, icon, play, setText, showMenu, toast, unfold } from '/ui/kit.js'
+import { alertBox, button, h, icon, play, searchField, setText, showMenu, toast, unfold } from '/ui/kit.js'
+import { count } from '/ui/format.js'
+import { menuAbove } from './controls.js'
 import { ask } from './deck.js'
 import { clock, length, titleOf } from './format-time.js'
 
@@ -18,23 +20,24 @@ export function recentChoices (deck) {
 
 export function buildPlaylist (deck) {
   const rows = new Map()
-  const find = h('input', { type: 'text', placeholder: 'Search', 'aria-label': 'Search the playlist', autocomplete: 'off', spellcheck: false })
+  let search = ''
+  const find = searchField('Search the playlist', words => {
+    search = words
+    page.update()
+  })
+  const add = button('Add', { class: 'small main', onclick: () => deck.act('enqueue') })
+  add.prepend(icon('plus', 12))
   const list = h('ul', { class: 'queue', 'aria-label': 'Playlist' })
   const nothing = h('p', { class: 'nothing' })
   const total = h('span', { class: 'cut total' })
-  const tool = (glyph, label, run) => h('button', { type: 'button', class: 'tool', title: label, 'aria-label': label, onclick: run }, icon(glyph, 16, 1.5))
+  const tool = (glyph, label, run) => h('button', { type: 'button', class: 'tool', title: label, 'aria-label': label, onclick: run }, icon(glyph))
   const loop = tool('loop', 'Repeat', () => deck.act('loop'))
   loop.append(h('span', { class: 'one', 'aria-hidden': 'true' }, '1'))
   const shuffle = tool('shuffle', 'Shuffle', () => deck.act('shuffle'))
-  const save = tool('save', 'Save as a playlist', () => ask('savePlaylist', deck.list.items.map(item => item.id)).then(saved => { if (saved) toast('tick', 'Playlist saved') }, err => alertBox('That didn’t work', err.message)))
+  const save = tool('save', 'Save as a playlist', () => ask('savePlaylist', deck.list.items.map(item => item.id)).then(saved => { if (saved) toast('tick', 'Playlist saved') }, err => alertBox('Couldn’t save the playlist', err.message)))
   const clear = tool('trash', 'Empty the playlist', () => deck.clear())
-  const recent = tool('recent', 'Recent files', event => {
-    const box = event.currentTarget.getBoundingClientRect()
-    showMenu({ clientX: box.left, clientY: box.bottom + 6, preventDefault () {} }, 'Recent files', recentChoices(deck))
-  })
+  const recent = tool('recent', 'Recent files', () => menuAbove(recent, 'Recent files', recentChoices(deck)))
   const foot = h('footer', { class: 'queue-foot' }, total, loop, shuffle, h('i'), recent, save, clear)
-  find.addEventListener('input', () => page.update())
-  find.addEventListener('keydown', event => { if (event.key === 'Escape') { find.value = ''; find.blur(); page.update() } })
 
   function sort (compare) {
     deck.list.sort(compare)
@@ -61,14 +64,14 @@ export function buildPlaylist (deck) {
     const still = Math.max(1, Math.round(Math.min(item.duration * 0.12, 300)))
     if (item.cover || item.kind === 'video') {
       image.src = item.cover ? `/media/${item.id}/cover` : `/media/${item.id}/thumb?at=${still}&w=120`
-      picture.append(icon(item.kind === 'video' ? 'film' : 'note', 15, 1.4), image)
-    } else picture.append(icon('note', 15, 1.4))
+      picture.append(icon(item.kind === 'video' ? 'film' : 'note'), image)
+    } else picture.append(icon('note'))
     picture.append(h('span', { class: 'dance', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')))
     const more = item.tags?.artist || ''
     const main = h('button', { type: 'button', class: 'queue-main', title: item.name, onclick: () => { if (!moved) deck.open(item.id) } },
       picture, h('span', { class: 'queue-words' }, h('span', { class: 'cut' }, titleOf(item)), more ? h('small', { class: 'cut' }, more) : null), h('time', {}, clock(item.duration)))
     const el = h('li', { class: 'queue-row' }, main,
-      h('button', { type: 'button', class: 'tool remove', title: 'Remove', 'aria-label': `Remove ${titleOf(item)}`, onclick: () => deck.remove(item.id) }, icon('remove', 13)))
+      h('button', { type: 'button', class: 'tool remove', title: 'Remove', 'aria-label': `Remove ${titleOf(item)}`, onclick: () => deck.remove(item.id) }, icon('remove', 12)))
     let moved = false
     main.addEventListener('keydown', event => {
       const by = { ArrowUp: -1, ArrowDown: 1 }[event.key]
@@ -97,7 +100,7 @@ export function buildPlaylist (deck) {
     // Dragging: the row follows the pointer and the others step aside.
     main.addEventListener('pointerdown', event => {
       moved = false
-      if (event.button !== 0 || find.value) return
+      if (event.button !== 0 || search) return
       const start = event.clientY + list.scrollTop
       const siblings = [...list.children].filter(row => row !== el && !row.classList.contains('leaving'))
       const from = [...list.children].indexOf(el)
@@ -139,12 +142,12 @@ export function buildPlaylist (deck) {
 
   const page = {
     el: h('div', { class: 'page queue-page' },
-      h('div', { class: 'queue-head' }, h('label', { class: 'find' }, icon('search', 14), find), h('button', { type: 'button', class: 'button small main', onclick: () => deck.act('enqueue') }, icon('plus', 13, 2), 'Add')),
+      h('div', { class: 'queue-head' }, find, add),
       list, nothing, foot),
     shown: () => rows.get(deck.list.current)?.scrollIntoView({ block: 'center' }),
     update () {
       const { items } = deck.list
-      const words = plain(find.value).split(/\s+/)
+      const words = plain(search).split(/\s+/)
       const shown = items.filter(item => { const text = plain(`${titleOf(item)} ${item.name} ${item.tags?.artist ?? ''}`); return words.every(word => text.includes(word)) })
       const ids = new Set(shown.map(item => item.id))
       const alive = new Set(items.map(item => item.id))
@@ -171,8 +174,8 @@ export function buildPlaylist (deck) {
         el.querySelector('.queue-main').setAttribute('aria-current', on)
       }
       nothing.hidden = shown.length > 0
-      setText(nothing, items.length ? 'Nothing with that name.' : 'Drop films or music here, or press Add.')
-      setText(total, items.length ? `${items.length} ${items.length === 1 ? 'file' : 'files'}, ${length(deck.list.duration < 600 ? deck.list.duration : Math.round(deck.list.duration / 60) * 60)}` : 'Empty')
+      setText(nothing, items.length ? `Nothing matches “${search.trim()}”.` : 'Drop films or music here, or press Add.')
+      setText(total, items.length ? `${count(items.length)} ${items.length === 1 ? 'file' : 'files'}, ${length(deck.list.duration < 600 ? deck.list.duration : Math.round(deck.list.duration / 60) * 60)}` : 'Empty')
       loop.dataset.mode = deck.list.loop
       loop.setAttribute('aria-label', `Repeat: ${{ none: 'off', all: 'all', one: 'this one' }[deck.list.loop]}`)
       loop.title = loop.getAttribute('aria-label')
